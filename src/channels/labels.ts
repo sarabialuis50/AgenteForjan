@@ -29,20 +29,17 @@ export interface ConfiguredChannel {
 /** Channels with credentials configured — shown in Mi Agente even at 0 traffic. */
 export function configuredChannels(env: Env): ConfiguredChannel[] {
   const out: ConfiguredChannel[] = [];
-  if (env.TWILIO_ACCOUNT_SID) {
-    out.push({ id: "twilio", label: "WhatsApp", detail: "Twilio" });
-  }
   if (env.TELEGRAM_BOT_TOKEN) {
     out.push({ id: "telegram", label: "Telegram", detail: "bot oficial" });
+  }
+  if (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {
+    out.push({ id: "whatsapp", label: "WhatsApp", detail: "Cloud API oficial" });
   }
   if (env.INSTAGRAM_ACCESS_TOKEN) {
     out.push({ id: "instagram", label: "Instagram", detail: "Meta oficial" });
   }
   if (env.META_PAGE_ACCESS_TOKEN) {
     out.push({ id: "messenger", label: "Messenger", detail: "Meta oficial" });
-  }
-  if (env.MANYCHAT_API_KEY) {
-    out.push({ id: "manychat", label: "ManyChat", detail: "IG/FB vía ManyChat" });
   }
   return out;
 }

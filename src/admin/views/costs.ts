@@ -1,13 +1,11 @@
 // Tab "Costos" — cuánto cuesta operar el bot. Dos fuentes:
-//  • IA (Claude/GPT): EXACTO, calculado desde los tokens que guardamos por
+//  • IA (OpenAI): EXACTO, calculado desde los tokens que guardamos por
 //    mensaje (input/output/cached × precio del modelo).
-//  • Twilio (WhatsApp + renta de números): REAL, jalado de la Usage Records API
-//    de Twilio (la factura de la cuenta), no un estimado.
+//  • WhatsApp Cloud API: próximamente desde la API de Meta.
 import type { Env } from "../../env";
 import { Db } from "../../db/client";
 import { layout } from "./layout";
 import { costOfUsage, type ModelId } from "../../pricing";
-import { fetchTwilioUsage } from "../twilioUsage";
 import { monthIaCostUsd } from "../../budget";
 import { SettingsRepo, SETTING_KEYS } from "../../db/settings";
 import { renderConfigPrompt } from "./layout";
@@ -117,28 +115,23 @@ export async function renderCosts(env: Env, saved = false): Promise<string> {
       </form>
     </div>`;
 
-  // --- Twilio: costo real del mes -------------------------------------------
-  const tw = await fetchTwilioUsage(env, "ThisMonth");
-  const twMonth = tw.available ? tw.total : 0;
-  const totalMonth = iaMonth + twMonth;
-
   // --- Cards resumen ---------------------------------------------------------
   const cards = `
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
       <div class="card bg-panel border border-line border-l-[3px] border-l-accent p-5">
         <div class="text-muted text-[11px]">Total este mes</div>
-        <div class="font-display font-bold text-[30px] mt-1 leading-none">${money(totalMonth)}</div>
-        <div class="text-[10px] text-dim mt-1">IA + Twilio</div>
+        <div class="font-display font-bold text-[30px] mt-1 leading-none">${money(iaMonth)}</div>
+        <div class="text-[10px] text-dim mt-1">IA</div>
       </div>
       <div class="card bg-panel border border-line p-5">
-        <div class="text-muted text-[11px]">🧠 IA (Claude)</div>
+        <div class="text-muted text-[11px]">🧠 IA (OpenAI)</div>
         <div class="font-display font-bold text-[24px] mt-1.5 leading-none">${money(iaMonth)}</div>
         <div class="text-[10px] text-dim mt-1">hoy ${money4(iaToday)}</div>
       </div>
       <div class="card bg-panel border border-line p-5">
-        <div class="text-muted text-[11px]">💬 WhatsApp / Twilio</div>
-        <div class="font-display font-bold text-[24px] mt-1.5 leading-none">${tw.available ? money(twMonth) : "—"}</div>
-        <div class="text-[10px] text-dim mt-1">${tw.available ? `${tw.waConversations} conversaciones` : (tw.error ?? "no disponible")}</div>
+        <div class="text-muted text-[11px]">💬 WhatsApp</div>
+        <div class="font-display font-bold text-[24px] mt-1.5 leading-none">—</div>
+        <div class="text-[10px] text-dim mt-1">sin datos aún</div>
       </div>
     </div>`;
 
@@ -163,36 +156,7 @@ export async function renderCosts(env: Env, saved = false): Promise<string> {
       </table>
     </div>`;
 
-  // --- Desglose Twilio (real) ------------------------------------------------
-  const twRows = tw.available
-    ? (tw.categories.length
-        ? tw.categories.map((c) => `
-          <tr style="border-top:1px solid var(--line)">
-            <td class="py-2 pr-2 text-cream">${esc(c.label)}</td>
-            <td class="text-right text-dim text-[11px]">${esc(String(c.usage))} ${esc(c.unit)}</td>
-            <td class="text-right font-semibold text-cream">${money4(c.price)}</td>
-          </tr>`).join("")
-        : `<tr><td colspan="3" class="py-3 text-dim text-center text-[12.5px]">Sin cargos este mes.</td></tr>`)
-    : `<tr><td colspan="3" class="py-3 text-dim text-center text-[12.5px]">${esc(tw.error ?? "Twilio no disponible")}</td></tr>`;
-
-  const twSubtotal = tw.available
-    ? `<div class="mt-3 text-[12px] text-muted flex justify-between" style="border-top:1px solid var(--linelit);padding-top:10px">
-         <span>Mensajería ${money4(tw.messagingTotal)} · Números ${money4(tw.numbersTotal)}</span>
-         <span class="font-bold text-cream">${money(twMonth)}</span>
-       </div>`
-    : "";
-
-  const twCard = `
-    <div class="card bg-panel border border-line p-[18px]">
-      <div class="font-display font-semibold text-[14px] mb-1">💬 Twilio este mes <span class="text-[10px] text-dim font-normal">— real, de tu factura de Twilio</span></div>
-      <table class="w-full text-[12px] mt-2">
-        <thead><tr class="text-[9.5px] tracking-[.1em] uppercase text-dim text-left"><th class="font-normal pb-2">Concepto</th><th class="font-normal text-right pb-2">Uso</th><th class="font-normal text-right pb-2">Costo</th></tr></thead>
-        <tbody>${twRows}</tbody>
-      </table>
-      ${twSubtotal}
-    </div>`;
-
-  // --- Costo IA por día ------------------------------------------------------
+  // --- Desglose IA por día ------------------------------------------------------
   const dayRows = [...byDay.entries()]
     .sort((a, b) => (a[0] < b[0] ? 1 : -1))
     .slice(0, 30)
@@ -211,9 +175,8 @@ export async function renderCosts(env: Env, saved = false): Promise<string> {
   const note = `
     <p class="text-[10.5px] text-dim leading-relaxed">
       El costo de <b class="text-muted">IA</b> es exacto (calculado desde los tokens de cada mensaje).
-      El de <b class="text-muted">Twilio</b> viene de la Usage Records API de Twilio: es lo que tu cuenta
-      realmente gastó (incluye renta de números). Los precios de Meta por conversación de
-      WhatsApp aparecen dentro de las categorías de Twilio.
+      El de <b class="text-muted">WhatsApp</b> provendrá de la API de Meta cuando esté disponible en el bot.
+      Los precios de Meta por conversación de WhatsApp se integrarán próximamente.
     </p>`;
 
   const body = `
@@ -222,7 +185,10 @@ export async function renderCosts(env: Env, saved = false): Promise<string> {
       ${budgetCard}
       <div class="grid grid-cols-1 md:grid-cols-2 gap-[14px]">
         ${iaCard}
-        ${twCard}
+        <div class="card bg-panel border border-line p-[18px]">
+          <div class="font-display font-semibold text-[14px] mb-1">💬 WhatsApp este mes <span class="text-[10px] text-dim font-normal">— próximamente</span></div>
+          <div class="py-8 text-dim text-center text-[12.5px]">La integración de costos de WhatsApp Cloud API estará disponible pronto.</div>
+        </div>
       </div>
       ${dayCard}
       ${note}

@@ -283,9 +283,9 @@ function sidebar(activeTab: string, pro: boolean, niche: NichePack | null): stri
         <div style="width:34px;height:34px;flex:none;border:1.5px solid var(--accent);display:flex;align-items:center;justify-content:center;background:var(--accent-soft);box-shadow:3px 3px 0 var(--linelit)">
           <i data-lucide="terminal" width="18" height="18" style="color:var(--accent)"></i>
         </div>
-        <div style="line-height:1.05">
+        <div style="line-height:1.05;min-width:0">
           <div style="font-family:'Space Grotesk';font-weight:700;font-size:15px;letter-spacing:-.02em">TechSarb<span style="color:var(--accent)">Bot</span></div>
-          <div style="font-size:9.5px;letter-spacing:.22em;color:var(--dim);text-transform:uppercase">Más que tecnología</div>
+          <div style="font-size:8px;letter-spacing:0;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Más que Tecnología</div>
         </div>
       </div>
     </div>

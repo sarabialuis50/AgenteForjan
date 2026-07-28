@@ -88,7 +88,7 @@ if (isMain) {
   if (!cfg.ANTHROPIC_API_KEY && !cfg.OPENAI_API_KEY && !cfg.XAI_API_KEY) {
     warnings.push("Aún no hay llave de IA como secret — el bot desplegará pero no contestará. Ponla con `wrangler secret put ANTHROPIC_API_KEY` (o desde el panel: Configuración → Modelo de IA).");
   }
-  if (!cfg.TELEGRAM_BOT_TOKEN && !cfg.MANYCHAT_API_KEY && !cfg.TWILIO_ACCOUNT_SID && !cfg.META_PAGE_ACCESS_TOKEN) {
+  if (!cfg.TELEGRAM_BOT_TOKEN && !cfg.WHATSAPP_PHONE_NUMBER_ID && !cfg.WHATSAPP_ACCESS_TOKEN && !cfg.INSTAGRAM_ACCESS_TOKEN && !cfg.META_PAGE_ACCESS_TOKEN) {
     warnings.push("Aún no hay canales conectados — normal antes de la FASE 3 (se conectan con el panel abierto en /admin/conexiones).");
   }
 

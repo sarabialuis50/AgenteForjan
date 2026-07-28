@@ -29,19 +29,16 @@ export function channelStatuses(env: Env): ChannelStatus[] {
   const telegramMissing = [!has(env.TELEGRAM_BOT_TOKEN) && "TELEGRAM_BOT_TOKEN"].filter(
     Boolean,
   ) as string[];
-  const twilioMissing = [
-    !has(env.TWILIO_ACCOUNT_SID) && "TWILIO_ACCOUNT_SID",
-    !has(env.TWILIO_AUTH_TOKEN) && "TWILIO_AUTH_TOKEN",
-    !has(env.TWILIO_WA_FROM) && "TWILIO_WA_FROM",
-  ].filter(Boolean) as string[];
-  const metaMissing = [
+  const messengerMissing = [
     !has(env.META_PAGE_ACCESS_TOKEN) && "META_PAGE_ACCESS_TOKEN",
     !has(env.META_VERIFY_TOKEN) && "META_VERIFY_TOKEN",
     !has(env.META_APP_SECRET) && "META_APP_SECRET",
   ].filter(Boolean) as string[];
-  const manychatMissing = [!has(env.MANYCHAT_API_KEY) && "MANYCHAT_API_KEY"].filter(
-    Boolean,
-  ) as string[];
+  const instagramMissing = [
+    !has(env.INSTAGRAM_ACCESS_TOKEN) && "INSTAGRAM_ACCESS_TOKEN",
+    !has(env.META_VERIFY_TOKEN) && "META_VERIFY_TOKEN",
+    !has(env.META_APP_SECRET) && "META_APP_SECRET",
+  ].filter(Boolean) as string[];
   const whatsappCloudMissing = [
     !has(env.WHATSAPP_PHONE_NUMBER_ID) && "WHATSAPP_PHONE_NUMBER_ID",
     !has(env.WHATSAPP_ACCESS_TOKEN) && "WHATSAPP_ACCESS_TOKEN",
@@ -61,20 +58,6 @@ export function channelStatuses(env: Env): ChannelStatus[] {
       howTo: "Crea el bot con @BotFather, guarda el token como secret y registra el webhook.",
     },
     {
-      id: "whatsapp",
-      name: "WhatsApp (Twilio)",
-      icon: "phone",
-      desc: "WhatsApp Business vía Twilio — el canal que más venden.",
-      ok: twilioMissing.length === 0,
-      missing: twilioMissing,
-      webhookPath: "/webhooks/twilio",
-      securityNote:
-        twilioMissing.length === 0 && !has(env.TWILIO_HANDOFF_CONTENT_SID)
-          ? "Sin TWILIO_HANDOFF_CONTENT_SID: el aviso de handoff por WhatsApp requiere una plantilla (HSM) aprobada."
-          : undefined,
-      howTo: "En Twilio: número WhatsApp aprobado → apunta el webhook de mensajes entrantes a la URL de abajo.",
-    },
-    {
       id: "whatsapp-cloud",
       name: "WhatsApp (Oficial · Cloud API)",
       icon: "message-circle",
@@ -86,24 +69,24 @@ export function channelStatuses(env: Env): ChannelStatus[] {
         "App de Meta → WhatsApp → Configuration: apunta el webhook a la URL de abajo, suscribe el campo messages, y guarda tu Phone Number ID y token. Pruébalo con el número de prueba gratis.",
     },
     {
-      id: "meta",
-      name: "Instagram + Messenger (Meta)",
-      icon: "instagram",
-      desc: "DMs de Instagram y Messenger con la API oficial de Meta.",
-      ok: metaMissing.length === 0,
-      missing: metaMissing,
+      id: "instagram",
+      name: "Instagram",
+      icon: "camera",
+      desc: "DMs de Instagram con la API oficial de Meta.",
+      ok: instagramMissing.length === 0,
+      missing: instagramMissing,
       webhookPath: "/webhooks/meta",
-      howTo: "App de Meta → Webhooks → suscribe messages con tu VERIFY_TOKEN; la firma se valida sola.",
+      howTo: "App de Meta → Instagram → Webhooks → suscribe messages con tu VERIFY_TOKEN y guarda INSTAGRAM_ACCESS_TOKEN.",
     },
     {
-      id: "manychat",
-      name: "ManyChat",
-      icon: "bot",
-      desc: "Si ya usas ManyChat, el bot puede vivir detrás de tus flujos.",
-      ok: manychatMissing.length === 0,
-      missing: manychatMissing,
-      webhookPath: "/webhooks/manychat",
-      howTo: "En ManyChat: External Request hacia la URL de abajo.",
+      id: "messenger",
+      name: "Messenger",
+      icon: "message-square",
+      desc: "Mensajes de Facebook Messenger con la API oficial de Meta.",
+      ok: messengerMissing.length === 0,
+      missing: messengerMissing,
+      webhookPath: "/webhooks/meta",
+      howTo: "App de Meta → Messenger → Webhooks → suscribe messages con tu VERIFY_TOKEN y guarda META_PAGE_ACCESS_TOKEN.",
     },
   ];
 }
@@ -143,27 +126,21 @@ const CHANNEL_VISUAL: Record<string, { color: string; tag?: string; tileBg: stri
     tileBg: "rgba(34,158,217,.16)",
     logo: `<svg viewBox="0 0 24 24" width="25" height="25" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="#229ED9" d="${LOGO_PATHS.telegram}"/></svg>`,
   },
-  whatsapp: {
-    color: "#25D366",
-    tag: "Twilio",
-    tileBg: "rgba(37,211,102,.16)",
-    logo: `<svg viewBox="0 0 24 24" width="25" height="25" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="#25D366" d="${LOGO_PATHS.whatsapp}"/></svg>`,
-  },
   "whatsapp-cloud": {
     color: "#25D366",
     tag: "Meta",
     tileBg: "rgba(37,211,102,.16)",
     logo: `<svg viewBox="0 0 24 24" width="25" height="25" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="#25D366" d="${LOGO_PATHS.whatsapp}"/></svg>`,
   },
-  meta: {
+  instagram: {
     color: "#D6249F",
     tileBg: "linear-gradient(0deg,#FEDA75 0%,#FA7E1E 25%,#D62976 50%,#962FBF 75%,#4F5BD5 100%)",
     logo: `<svg viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="#fff" d="${LOGO_PATHS.instagram}"/></svg>`,
   },
-  manychat: {
-    color: "#2E86DE",
-    tileBg: "rgba(46,134,222,.16)",
-    logo: `<img src="data:image/png;base64,${MANYCHAT_LOGO_PNG}" width="28" height="21" alt="" style="display:block" />`,
+  messenger: {
+    color: "#0084FF",
+    tileBg: "rgba(0,132,255,.16)",
+    logo: `<svg viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="#0084FF" d="M12 0C5.373 0 0 4.575 0 10.222c0 3.076 1.416 5.837 3.712 7.71L3.6 20.91l3.912-2.119A12.925 12.925 0 0 0 12 20.444c6.627 0 12-4.575 12-10.222S18.627 0 12 0Z"/></svg>`,
   },
 };
 
