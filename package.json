@@ -1,0 +1,42 @@
+{
+  "name": "horizontes-bot-template",
+  "version": "1.0.33",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "version:write": "node -e \"require('fs').writeFileSync('.bot-version', require('./package.json').version + '\\n')\"",
+    "deploy-check": "tsx scripts/deploy-check.ts",
+    "predeploy": "pnpm deploy-check && pnpm version:write",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:apply": "wrangler d1 execute DB --file=src/db/schema.sql",
+    "db:apply:remote": "wrangler d1 execute DB --file=src/db/schema.sql --remote",
+    "kb:reindex": "tsx scripts/generate-fixtures.ts",
+    "eval": "tsx scripts/eval-bot-live.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.23",
+    "@ai-sdk/google": "^4.0.26",
+    "@ai-sdk/openai": "^4.0.22",
+    "@ai-sdk/xai": "^4.0.20",
+    "@anthropic-ai/sdk": "^0.115.0",
+    "agents": "^0.20.1",
+    "ai": "^7.0.40",
+    "hono": "^4.12.32",
+    "pdfjs-dist": "4.0.379",
+    "resend": "^6.18.1",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "latest",
+    "@types/node": "latest",
+    "miniflare": "latest",
+    "tsx": "latest",
+    "typescript": "^7.0.2",
+    "vitest": "latest",
+    "wrangler": "latest"
+  }
+}

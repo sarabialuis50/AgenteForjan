@@ -1,0 +1,17 @@
+{
+  "update_id": 10000,
+  "message": {
+    "message_id": 1,
+    "from": {
+      "id": 12345,
+      "is_bot": false,
+      "first_name": "TestUser"
+    },
+    "chat": {
+      "id": 12345,
+      "type": "private"
+    },
+    "date": 1722090000,
+    "text": "Hola"
+  }
+}
