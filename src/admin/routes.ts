@@ -27,6 +27,7 @@ import {
   renderInbox,
   renderInboxList,
   renderThreadLive,
+  renderThreadMessages,
   renderSuggestionBox,
 } from "./views/conversations";
 import { pickAdapter } from "../replies/sender";
@@ -297,6 +298,10 @@ adminApp.get("/conversations/list-fragment", async (c) =>
 
 adminApp.get("/conversations/thread/:id", async (c) =>
   c.html(await renderThreadLive(c.env, c.req.param("id"))),
+);
+
+adminApp.get("/conversations/thread-msgs/:id", async (c) =>
+  c.html(await renderThreadMessages(c.env, c.req.param("id"))),
 );
 
 // Old detail URLs (linked from Insights, notifications, etc.) → inbox selection.
@@ -739,7 +744,7 @@ adminApp.post("/conversations/:id/reply", async (c) => {
   c.header("X-Sent", "1");
   return c.html(
     `<span class="text-emerald-600">✓ Enviado por ${escapeHtml(channelLabel(conv.channel))}</span>` +
-      `<div id="thread-live" hx-swap-oob="innerHTML">${await renderThreadLive(c.env, id)}</div>`,
+      `<div id="thread-msgs" hx-swap-oob="innerHTML">${await renderThreadMessages(c.env, id)}</div>`,
   );
 });
 
@@ -749,7 +754,9 @@ adminApp.post("/conversations/:id/pause", async (c) => {
   const id = c.req.param("id");
   const convs = new ConversationsRepo(new Db(c.env.DB));
   await convs.setPausedUntil(id, Date.now() + (await takeoverMs(c.env)));
-  return c.html(await renderThreadLive(c.env, id));
+  return c.html(
+    `<div id="thread-msgs" hx-swap-oob="innerHTML">${await renderThreadMessages(c.env, id)}</div>`,
+  );
 });
 
 // Return a paused conversation back to the bot. Clears paused_until AND appends

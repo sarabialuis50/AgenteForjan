@@ -222,7 +222,8 @@ export async function renderInboxList(env: Env, p: InboxParams): Promise<string>
 
 // --- Right pane: live thread (header + messages, polled) ----------------------
 
-export async function renderThreadLive(env: Env, convId: string): Promise<string> {
+/** Right pane: header + message bubbles (polled separately). Returns {header, msgs}. */
+export async function renderThreadLive(env: Env, convId: string): Promise<{ header: string; msgs: string }> {
   const db = new Db(env.DB);
   const conv = await db.first<any>("SELECT * FROM conversations WHERE id = ?", [convId]);
   if (!conv) return `<div style="padding:24px;font-size:12.5px;color:var(--dim)">Conversación no encontrada.</div>`;
@@ -254,16 +255,17 @@ export async function renderThreadLive(env: Env, convId: string): Promise<string
 
   const controls = paused
     ? `
-    <details style="position:relative;margin-left:auto">
-      <summary class="chip" style="cursor:pointer;list-style:none;font-size:11px;color:var(--accent-2);background:var(--panel2);border:1px solid var(--linelit);padding:6px 11px;display:inline-flex;align-items:center;gap:6px">▸ Devolver al bot</summary>
+    <div style="position:relative;margin-left:auto">
+      <button onclick="var m=this.nextElementSibling;m.style.display=m.style.display==='none'?'block':'none'" 
+              class="chip" style="cursor:pointer;font-size:11px;color:var(--accent-2);background:var(--panel2);border:1px solid var(--linelit);padding:6px 11px;display:inline-flex;align-items:center;gap:6px">▸ Devolver al bot</button>
       <form method="POST" action="/admin/conversations/${encodeURIComponent(convId)}/resume"
-            style="position:absolute;right:0;z-index:10;margin-top:8px;width:280px;background:var(--panel);border:1px solid var(--linelit);box-shadow:6px 6px 0 rgba(0,0,0,.4);padding:12px">
+            style="display:none;position:absolute;right:0;z-index:10;margin-top:8px;width:280px;background:var(--panel);border:1px solid var(--linelit);box-shadow:6px 6px 0 rgba(0,0,0,.4);padding:12px">
         <p style="font-size:11px;color:var(--muted);margin:0 0 8px">Cuéntale al bot qué resolviste para que siga con contexto.</p>
         <textarea name="summary" rows="3" required placeholder="Ej. Ya le confirmé su pago y le di acceso."
                   style="width:100%;background:var(--bg);border:1px solid var(--line);color:var(--cream);padding:8px 10px;font-size:12px;outline:none;resize:vertical;margin-bottom:8px"></textarea>
         <button class="bigbtn" style="width:100%;background:var(--accent);border:1px solid var(--accent);color:#1a1206;box-shadow:3px 3px 0 var(--linelit);padding:9px;font-size:12px;font-weight:700;font-family:'Space Grotesk';cursor:pointer">Devolver al bot</button>
       </form>
-    </details>`
+    </div>`
     : `
     <button hx-post="/admin/conversations/${encodeURIComponent(convId)}/pause" hx-target="#thread-live" hx-swap="innerHTML"
             class="chip" style="margin-left:auto;font-size:11px;color:var(--muted);background:var(--panel2);border:1px solid var(--linelit);padding:6px 11px;cursor:pointer">
@@ -272,6 +274,7 @@ export async function renderThreadLive(env: Env, convId: string): Promise<string
 
   const header = `
   <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)">
+    <a href="/admin/conversations" class="md:hidden" style="font-size:11px;color:var(--accent);text-decoration:none;display:flex;align-items:center;gap:4px;flex:none">← Volver</a>
     <span style="font-family:'Space Grotesk';font-weight:600;font-size:14px;color:var(--cream)">${escapeHtml(conv.display_name ?? conv.channel_user_id)}</span>
     <span style="${smallPill("var(--info)")}">${escapeHtml(channelLabel(conv.channel))}</span>
     ${statusPill}
@@ -327,11 +330,16 @@ export async function renderThreadLive(env: Env, convId: string): Promise<string
     })
     .join("");
 
-  return `
-  ${header}
+  return { header, msgs: `
   <div style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column-reverse;gap:12px;padding:16px;background:var(--bg)">
     ${bubbles || `<div style="text-align:center;font-size:12.5px;color:var(--dim);padding:32px 0">Sin mensajes.</div>`}
-  </div>`;
+  </div>` };
+}
+
+/** Only the message bubbles (no header) — for HTMX polling. */
+export async function renderThreadMessages(env: Env, convId: string): Promise<string> {
+  const { msgs } = await renderThreadLive(env, convId);
+  return msgs;
 }
 
 // --- Composer (static per selection — NOT inside the polled fragment) ---------
@@ -362,14 +370,19 @@ function renderComposer(convId: string): string {
 /** Fragment returned by /suggest — suggestion + a "use it" button that fills the textarea. */
 export function renderSuggestionBox(text: string): string {
   return `
-  <div style="border:1px solid var(--accent-2);background:rgba(245,166,35,.08);padding:10px 12px;font-size:12.5px;display:flex;align-items:flex-start;gap:10px">
-    <div style="flex:1">
-      <div style="font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent-2);margin-bottom:3px">✦ Sugerencia del co-pilot</div>
-      <div class="sugg-text" style="white-space:pre-wrap;color:var(--cream)">${escapeHtml(text)}</div>
+  <div style="border:1px solid var(--accent-2);background:rgba(245,166,35,.08);padding:10px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:10px">
+    <div>
+      <div style="font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent-2);margin-bottom:4px">✦ Sugerencia del co-pilot</div>
+      <div class="sugg-text" style="white-space:pre-wrap;color:var(--cream);text-align:justify;line-height:1.5">${escapeHtml(text)}</div>
     </div>
-    <button type="button"
-            onclick="document.getElementById('reply-text').value=this.parentElement.querySelector('.sugg-text').textContent;document.getElementById('suggestion-box').innerHTML=''"
-            class="chip" style="font-size:11px;background:var(--accent-2);color:#1a1206;font-weight:700;border:1px solid var(--accent-2);padding:5px 10px;white-space:nowrap;cursor:pointer">Usar</button>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button"
+              onclick="document.getElementById('reply-text').value=this.parentElement.querySelector('.sugg-text').textContent;document.getElementById('suggestion-box').innerHTML=''"
+              class="chip" style="font-size:11px;background:var(--accent-2);color:#1a1206;font-weight:700;border:1px solid var(--accent-2);padding:5px 10px;white-space:nowrap;cursor:pointer">Usar</button>
+      <button type="button"
+              onclick="document.getElementById('suggestion-box').innerHTML=''"
+              class="chip" style="font-size:11px;color:var(--dim);border:1px solid var(--accent-2);padding:5px 10px;white-space:nowrap;cursor:pointer">✕ Cerrar</button>
+    </div>
   </div>`;
 }
 
@@ -412,12 +425,13 @@ export async function renderInbox(env: Env, p: InboxParams): Promise<string> {
 
   let rightPane: string;
   if (p.selectedId) {
-    const thread = await renderThreadLive(env, p.selectedId);
+    const { header, msgs } = await renderThreadLive(env, p.selectedId);
     rightPane = `
-      <div id="thread-live" class="flex flex-col flex-1 min-h-0"
-           hx-get="/admin/conversations/thread/${encodeURIComponent(p.selectedId)}"
+      ${header}
+      <div id="thread-msgs" class="flex flex-col flex-1 min-h-0"
+           hx-get="/admin/conversations/thread-msgs/${encodeURIComponent(p.selectedId)}"
            hx-trigger="every 5s" hx-swap="innerHTML">
-        ${thread}
+        ${msgs}
       </div>
       ${renderComposer(p.selectedId)}`;
   } else if (totalConvs === 0) {
@@ -452,14 +466,14 @@ export async function renderInbox(env: Env, p: InboxParams): Promise<string> {
       </form>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-[320px_1fr] overflow-hidden" style="border:1px solid var(--line);background:var(--panel);height:calc(100vh - 200px);min-height:480px">
-      <div class="border-r border-line flex flex-col" style="min-height:0">
+    <div class="grid grid-cols-1 md:grid-cols-[320px_1fr]" style="border:1px solid var(--line);background:var(--panel);height:calc(100vh - 200px);min-height:400px;overflow:hidden">
+      <div class="border-r border-line flex-col ${p.selectedId ? "hidden md:flex" : "flex"}" style="min-height:0">
         <div id="conv-list" class="overflow-y-auto flex-1"
              hx-get="${listPollUrl}" hx-trigger="every 10s" hx-swap="innerHTML">
           ${list}
         </div>
       </div>
-      <div class="flex flex-col" style="min-height:0;background:var(--bg)">
+      <div class="flex flex-col overflow-hidden" style="background:var(--bg)">
         ${rightPane}
       </div>
     </div>`;
