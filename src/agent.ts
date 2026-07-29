@@ -542,6 +542,11 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
       }
     }
 
+    // Forzar texto exacto en handoff (el LLM suele parafrasear).
+    if (toolCallsMade.some((tc) => tc.toolName === "handoffHuman")) {
+      assistantText = "Ya he notificado al encargado. Te atenderá en breve. Si no logra comunicarse contigo, no dudes en decirlo.";
+    }
+
     // ── Blindaje anti-invento (Pro): verificación pre-envío ──────────────────
     // Antes de mandar una respuesta que afirme datos (precio/horario/promesa),
     // se contrasta contra los pasajes de KB del turno + contexto del negocio.
