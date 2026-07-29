@@ -115,7 +115,7 @@ const GLOBAL_STYLE = `
     --line:#352a1d; --linelit:#4c3a26;
     --accent:#f07a3f; --accent-2:#f5a623; --accent-soft:rgba(240,122,63,.14);
     --cream:#efe7da; --muted:#a1907b; --dim:#726555;
-    --ok:#7fb77e; --info:#7aa2d6; --bad:#d97a6a; --violet:#b99bd6; --wa:#25D366; --tg:#26A5E4; --ig:#E4405F; --fb:#0084FF;
+    --ok:#7fb77e; --info:#7aa2d6; --bad:#d97a6a; --violet:#b99bd6; --wa:#25D366; --tg:#7EC8E3; --ig:#E4405F; --fb:#0052CC;
     /* legacy aliases kept so mockup-derived snippets keep working */
     --border:#352a1d; --border-lit:#4c3a26; --green:#7fb77e; --blue:#7aa2d6; --red:#d97a6a;
   }

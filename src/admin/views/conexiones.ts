@@ -138,8 +138,8 @@ const CHANNEL_VISUAL: Record<string, { color: string; tag?: string; tileBg: stri
     logo: `<svg viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="#fff" d="${LOGO_PATHS.instagram}"/></svg>`,
   },
   messenger: {
-    color: "#0084FF",
-    tileBg: "rgba(0,132,255,.16)",
+    color: "#0052CC",
+    tileBg: "rgba(0,82,204,.16)",
     logo: `<svg viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="#0084FF" d="M12 0C5.373 0 0 4.575 0 10.222c0 3.076 1.416 5.837 3.712 7.71L3.6 20.91l3.912-2.119A12.925 12.925 0 0 0 12 20.444c6.627 0 12-4.575 12-10.222S18.627 0 12 0Z"/></svg>`,
   },
 };

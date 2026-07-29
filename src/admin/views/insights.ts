@@ -63,9 +63,9 @@ function convName(r: InsightWithConversation): string {
 
 const CHANNEL_CHIP: Record<string, string> = {
   whatsapp: "text-[#25D366] border-[#25D366]",
-  telegram: "text-[#26A5E4] border-[#26A5E4]",
+  telegram: "text-[#7EC8E3] border-[#7EC8E3]",
   instagram: "text-[#E4405F] border-[#E4405F]",
-  messenger: "text-[#0084FF] border-[#0084FF]",
+  messenger: "text-[#0052CC] border-[#0052CC]",
 };
 
 function channelChip(channel: string | null): string {
