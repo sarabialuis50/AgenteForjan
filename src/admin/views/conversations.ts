@@ -226,7 +226,7 @@ export async function renderInboxList(env: Env, p: InboxParams): Promise<string>
 export async function renderThreadLive(env: Env, convId: string): Promise<{ header: string; msgs: string }> {
   const db = new Db(env.DB);
   const conv = await db.first<any>("SELECT * FROM conversations WHERE id = ?", [convId]);
-  if (!conv) return `<div style="padding:24px;font-size:12.5px;color:var(--dim)">Conversación no encontrada.</div>`;
+  if (!conv) return { header: `<div style="padding:24px;font-size:12.5px;color:var(--dim)">Conversación no encontrada.</div>`, msgs: "" };
 
   const insight = await new InsightsRepo(db).getByConversation(convId);
   const msgs = await db.all<any>(
@@ -377,7 +377,7 @@ export function renderSuggestionBox(text: string): string {
     </div>
     <div style="display:flex;gap:8px;justify-content:flex-end">
       <button type="button"
-              onclick="document.getElementById('reply-text').value=this.parentElement.querySelector('.sugg-text').textContent;document.getElementById('suggestion-box').innerHTML=''"
+              onclick="document.getElementById('reply-text').value=this.parentElement.parentElement.querySelector('.sugg-text').textContent;document.getElementById('suggestion-box').innerHTML=''"
               class="chip" style="font-size:11px;background:var(--accent-2);color:#1a1206;font-weight:700;border:1px solid var(--accent-2);padding:5px 10px;white-space:nowrap;cursor:pointer">Usar</button>
       <button type="button"
               onclick="document.getElementById('suggestion-box').innerHTML=''"

@@ -296,9 +296,10 @@ adminApp.get("/conversations/list-fragment", async (c) =>
   ),
 );
 
-adminApp.get("/conversations/thread/:id", async (c) =>
-  c.html(await renderThreadLive(c.env, c.req.param("id"))),
-);
+adminApp.get("/conversations/thread/:id", async (c) => {
+  const { header, msgs } = await renderThreadLive(c.env, c.req.param("id"));
+  return c.html(header + msgs);
+});
 
 adminApp.get("/conversations/thread-msgs/:id", async (c) =>
   c.html(await renderThreadMessages(c.env, c.req.param("id"))),
