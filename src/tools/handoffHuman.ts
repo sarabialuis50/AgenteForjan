@@ -58,13 +58,10 @@ export async function createHandoffTicket(
     }
   }
 
-  // Notify the owner. The ticket is already saved in D1 + dashboard; these
-  // are just the "ping" so the owner sees it fast. Default channel is
-  // Telegram DM (free, reuses the bot token). Twilio WhatsApp is optional
-  // and, because this is a business-INITIATED message outside any 24h
-  // session window, MUST use a pre-approved Content Template (HSM) — free
-  // text would be rejected by WhatsApp. Both are best-effort.
-  await notifyOwner(env, { reason, summary, ticketId });
+  // Notify the owner (fire-and-forget — no bloquea la respuesta del bot).
+  notifyOwner(env, { reason, summary, ticketId }).catch((e) =>
+    console.error("[handoffHuman] notifyOwner failed:", e),
+  );
 
   return { ticketId };
 }

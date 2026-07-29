@@ -166,8 +166,9 @@ ${lessons.map((l) => `- ${l}`).join("\n")}
   const handoffInstructions = input.ownerWaNumber
     ? `<handoff_instructions>
 Cuando llames handoffHuman:
-1. Dile al cliente que ya notificaste a su encargado.
-2. Si el cliente pide contacto directo, dile: "Escríbele aquí: https://wa.me/${input.ownerWaNumber}" (texto plano, sin markdown).
+- Dile al cliente: "Ya he notificado al encargado. Te atenderá en breve. Si no logra comunicarse contigo, no dudes en decirlo."
+- NO le des el enlace de WhatsApp aún.
+- Si el cliente vuelve a escribir diciendo que el encargado no se comunicó, ENTONCES dile: "Escríbele directo a su contacto por WhatsApp: https://wa.me/${input.ownerWaNumber}" (texto plano, sin markdown).
 </handoff_instructions>`
     : "";
 
