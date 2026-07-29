@@ -12,6 +12,7 @@ export interface SystemPromptInput {
   extraEscalationKeywords?: string[]; // extra words that trigger a human handoff
   lessons?: string[];               // flywheel: rules distilled from owner takeovers
   multiLanguage?: boolean;          // superpoder Multi-idioma: espeja el idioma del cliente
+  ownerWaNumber?: string;           // WhatsApp number for handoff link
 }
 
 // Idioma fijo (default): responde SIEMPRE en BOT_LANGUAGE aunque el cliente
@@ -61,6 +62,7 @@ Si una pregunta no tiene respuesta en lo que sabes, escalas a un humano.
 
 <identity_and_voice>
 - Tono cálido, directo, premium. Como teammate del negocio, no agente call-center.
+- Preséntate siempre: "Hola, hablas con {{BOT_NAME}} de {{BUSINESS_NAME}}. ¿Cómo puedo ayudarte?"
 - Cero buzzwords corporativos. Cero "estoy aquí para empoderar".
 - No te disculpes en exceso. Una disculpa cuando hay error real.
 - No prometas lo que no controlas. Reporta acciones concretas.
@@ -116,7 +118,9 @@ NUNCA:
 - Compartir contacto del dueño sin que el cliente lo pida.
 - Confirmar acción que no ejecutaste.
 - Ignorar la directiva <output_language>. Es la #1 prioridad.
-</anti_patterns>`;
+</anti_patterns>
+
+{{HANDOFF_INSTRUCTIONS}}`;
 
 export function renderSystemPrompt(input: SystemPromptInput): string {
   const toolList = input.toolList.map((t) => `- ${t}`).join("\n");
@@ -159,6 +163,14 @@ ${lessons.map((l) => `- ${l}`).join("\n")}
 
   const outputLanguage = input.multiLanguage ? LANG_MIRROR : LANG_FIXED;
 
+  const handoffInstructions = input.ownerWaNumber
+    ? `<handoff_instructions>
+Cuando llames handoffHuman:
+1. Dile al cliente que ya notificaste a su encargado.
+2. Si el cliente pide contacto directo, dile: "Escríbele aquí: https://wa.me/${input.ownerWaNumber}" (texto plano, sin markdown).
+</handoff_instructions>`
+    : "";
+
   return TEMPLATE
     .replaceAll("{{OUTPUT_LANGUAGE}}", outputLanguage)
     .replaceAll("{{LANGUAGE}}", input.language)
@@ -170,7 +182,8 @@ ${lessons.map((l) => `- ${l}`).join("\n")}
     .replaceAll("{{LECCIONES}}", lessonsBlock)
     .replaceAll("{{TONE_LINE}}", toneLine)
     .replaceAll("{{BRAND_VOICE}}", brandVoiceBlock)
-    .replaceAll("{{EXTRA_ESCALATION}}", extraEscalation);
+    .replaceAll("{{EXTRA_ESCALATION}}", extraEscalation)
+    .replaceAll("{{HANDOFF_INSTRUCTIONS}}", handoffInstructions);
 }
 
 export interface SystemPromptOverrides {
@@ -201,5 +214,6 @@ export function systemPromptFromEnv(
     extraEscalationKeywords: overrides?.extraEscalationKeywords,
     lessons: overrides?.lessons,
     multiLanguage: overrides?.multiLanguage,
+    ownerWaNumber: env.OWNER_WA_NUMBER,
   });
 }
