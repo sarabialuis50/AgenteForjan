@@ -20,7 +20,8 @@ export const SETTING_KEYS = {
   monthlyBudget: "monthly_budget", // USD cap for monthly AI spend; empty = no cap
   learnedLessons: "learned_lessons", // JSON array of rules distilled from owner takeovers
   twilioHandoffContentSid: "twilio_handoff_content_sid", // HSM del aviso de handoff (fallback del secret)
-  autonomyLevel: "autonomy_level", // flywheel: manual (default) | copilot (auto-aplica lo seguro de noche)
+  autonomyLevel: "autonomy_level",
+  boostMode: "boost_mode", // switch "modo evento": on = la persona ":boost" manda sobre canal y global // flywheel: manual (default) | copilot (auto-aplica lo seguro de noche)
   // BYO-LLM (dashboard "Modelo de IA"): the owner plugs their own provider,
   // API key and/or concrete model. Empty = the instance's env defaults.
   llmProvider: "llm_provider", // "" (auto) | anthropic | openai
@@ -41,6 +42,16 @@ export const SETTING_KEYS = {
   // Multi-idioma: 1 = el bot espeja el idioma del cliente (ES/EN/PT) en vez de
   // forzar BOT_LANGUAGE. Vacío/0 = comportamiento clásico (idioma fijo).
   multiLanguage: "multi_language",
+  // Idioma del bot elegido en el panel (es-419 | es-ES | en | pt-BR | espejo).
+  // Vacío = manda el BOT_LANGUAGE del wrangler.toml. Ver src/idioma.ts.
+  botLanguage: "bot_language",
+  // Símbolo de moneda con el que el bot habla de precios ($ | € | R$ …).
+  // NO afecta la pestaña de Costos: esa va en USD porque los proveedores de IA
+  // facturan en dólares y convertirla sería inventar un tipo de cambio.
+  botCurrency: "bot_currency",
+  // Idioma del PANEL (interfaz), independiente del idioma del bot: hay quien
+  // quiere su panel en español y su bot contestando en inglés.
+  panelLanguage: "panel_language",
   // Reportes automáticos: 1 = resumen diario al dueño por su canal. Guarda el
   // último envío para no duplicar si el cron de 3am corre dos veces.
   dailyReport: "daily_report",
@@ -88,6 +99,8 @@ export const SETTING_KEYS = {
   // inyecta al LLM en el system prompt para que use el recurso correcto sin
   // adivinar.
   composioContext: "composio_context",
+  // WhatsApp del encargado para el follow-up post-handoff
+  handoffWaLink: "handoff_wa_link",
 } as const;
 
 export type SettingKey = (typeof SETTING_KEYS)[keyof typeof SETTING_KEYS];

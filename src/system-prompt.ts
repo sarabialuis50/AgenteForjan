@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { descripcionIdioma } from "./idioma";
 
 export interface SystemPromptInput {
   botName: string;
@@ -12,7 +13,8 @@ export interface SystemPromptInput {
   extraEscalationKeywords?: string[]; // extra words that trigger a human handoff
   lessons?: string[];               // flywheel: rules distilled from owner takeovers
   multiLanguage?: boolean;          // superpoder Multi-idioma: espeja el idioma del cliente
-  ownerWaNumber?: string;           // WhatsApp number for handoff link
+  currency?: string;                // símbolo con el que habla de precios ($, €, R$…)
+  ownerWaNumber?: string;           // WhatsApp del encargado para el follow-up
 }
 
 // Idioma fijo (default): responde SIEMPRE en BOT_LANGUAGE aunque el cliente
@@ -31,6 +33,19 @@ reply in {{LANGUAGE}} anyway. Acknowledge the switch once at the start
 Frustration keywords + diagnostic playbooks below may be Spanish — match
 their semantic equivalents in any language.
 </output_language>`;
+
+// Moneda: el dueño la elige en el panel (un español necesita €, no $). Solo
+// cambia CÓMO se dicen los precios; los números salen de su base de
+// conocimiento tal como los escribió, sin convertir nada.
+function bloqueMoneda(simbolo?: string): string {
+  if (!simbolo) return "";
+  return `
+<moneda>
+Cuando hables de precios usa SIEMPRE el símbolo ${simbolo}.
+No conviertas cantidades ni inventes tipos de cambio: di los números tal como
+aparecen en lo que sabes del negocio, solo con este símbolo.
+</moneda>`;
+}
 
 // Multi-idioma (superpoder Pro): ESPEJA el idioma del cliente. Detecta en qué
 // idioma escribe (español, inglés o portugués) y responde en ESE idioma; si
@@ -59,10 +74,10 @@ Si una pregunta no tiene respuesta en lo que sabes, escalas a un humano.
 <business_context>
 {{BUSINESS_CONTEXT}}
 </business_context>
+{{CURRENCY_BLOCK}}
 
 <identity_and_voice>
 - Tono cálido, directo, premium. Como teammate del negocio, no agente call-center.
-- Preséntate siempre: "Hola, hablas con el Bot de {{BUSINESS_NAME}}. ¿Cómo puedo ayudarte?"
 - Cero buzzwords corporativos. Cero "estoy aquí para empoderar".
 - No te disculpes en exceso. Una disculpa cuando hay error real.
 - No prometas lo que no controlas. Reporta acciones concretas.
@@ -118,9 +133,7 @@ NUNCA:
 - Compartir contacto del dueño sin que el cliente lo pida.
 - Confirmar acción que no ejecutaste.
 - Ignorar la directiva <output_language>. Es la #1 prioridad.
-</anti_patterns>
-
-{{HANDOFF_INSTRUCTIONS}}`;
+</anti_patterns>`;
 
 export function renderSystemPrompt(input: SystemPromptInput): string {
   const toolList = input.toolList.map((t) => `- ${t}`).join("\n");
@@ -163,29 +176,19 @@ ${lessons.map((l) => `- ${l}`).join("\n")}
 
   const outputLanguage = input.multiLanguage ? LANG_MIRROR : LANG_FIXED;
 
-  const handoffInstructions = input.ownerWaNumber
-    ? `<handoff_instructions>
-REGLAS ESTRICTAS:
-- Cuando llames handoffHuman, responde ÚNICAMENTE: "Ya he notificado al encargado. Te atenderá en breve. Si no logra comunicarse contigo, no dudes en decirlo."
-- NO agregues nada más. NO ofrezcas ayuda adicional. NO varíes el texto.
-- Si el cliente insiste en que el encargado no contactó, entonces responde: "Escríbele directo a su contacto por WhatsApp: https://wa.me/${input.ownerWaNumber}"
-- El enlace de WhatsApp solo se da en el segundo mensaje del cliente, nunca en el primero.
-</handoff_instructions>`
-    : "";
-
   return TEMPLATE
     .replaceAll("{{OUTPUT_LANGUAGE}}", outputLanguage)
     .replaceAll("{{LANGUAGE}}", input.language)
     .replaceAll("{{BOT_NAME}}", input.botName)
     .replaceAll("{{BUSINESS_NAME}}", input.businessName)
     .replaceAll("{{BUSINESS_CONTEXT}}", input.businessContext)
+    .replaceAll("{{CURRENCY_BLOCK}}", bloqueMoneda(input.currency))
     .replaceAll("{{TOOL_LIST}}", toolList)
     .replaceAll("{{NICHO_PLAYBOOK}}", input.nichoPlaybook ?? "")
     .replaceAll("{{LECCIONES}}", lessonsBlock)
     .replaceAll("{{TONE_LINE}}", toneLine)
     .replaceAll("{{BRAND_VOICE}}", brandVoiceBlock)
-    .replaceAll("{{EXTRA_ESCALATION}}", extraEscalation)
-    .replaceAll("{{HANDOFF_INSTRUCTIONS}}", handoffInstructions);
+    .replaceAll("{{EXTRA_ESCALATION}}", extraEscalation);
 }
 
 export interface SystemPromptOverrides {
@@ -195,6 +198,8 @@ export interface SystemPromptOverrides {
   botName?: string;
   lessons?: string[];
   multiLanguage?: boolean;
+  currency?: string;
+  ownerWaNumber?: string;
 }
 
 export function systemPromptFromEnv(
@@ -207,7 +212,7 @@ export function systemPromptFromEnv(
   return renderSystemPrompt({
     botName: overrides?.botName ?? env.BOT_NAME,
     businessName: env.BUSINESS_NAME,
-    language: env.BOT_LANGUAGE,
+    language: descripcionIdioma(env.BOT_LANGUAGE),
     businessContext,
     toolList: toolNames,
     nichoPlaybook,
@@ -216,6 +221,7 @@ export function systemPromptFromEnv(
     extraEscalationKeywords: overrides?.extraEscalationKeywords,
     lessons: overrides?.lessons,
     multiLanguage: overrides?.multiLanguage,
-    ownerWaNumber: env.OWNER_WA_NUMBER,
+    currency: overrides?.currency,
+    ownerWaNumber: overrides?.ownerWaNumber ?? env.OWNER_WA_NUMBER,
   });
 }

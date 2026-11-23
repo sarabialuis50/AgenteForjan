@@ -1,17 +1,21 @@
-// Tab "Costos" — cuánto cuesta operar el bot. Dos fuentes:
-//  • IA (OpenAI): EXACTO, calculado desde los tokens que guardamos por
+// Tab Costos — cuánto cuesta operar el bot. Dos fuentes:
+//  • IA (Claude/GPT): EXACTO, calculado desde los tokens que guardamos por
 //    mensaje (input/output/cached × precio del modelo).
-//  • WhatsApp Cloud API: próximamente desde la API de Meta.
+//  • Twilio (WhatsApp + renta de números): REAL, jalado de la Usage Records API
+//    de Twilio (la factura de la cuenta), no un estimado.
 import type { Env } from "../../env";
+import { traductor, type Traductor } from "../i18n";
 import { Db } from "../../db/client";
 import { layout } from "./layout";
 import { costOfUsage, type ModelId } from "../../pricing";
+import { fetchTwilioUsage } from "../twilioUsage";
 import { monthIaCostUsd } from "../../budget";
 import { SettingsRepo, SETTING_KEYS } from "../../db/settings";
 import { renderConfigPrompt } from "./layout";
 
-const COSTS_CONFIG_PROMPT =
-  "Configura el control de costos de mi bot de Forja: ayúdame a poner un tope de presupuesto mensual razonable (setting monthly_budget), y explícame cómo leer el gasto del mes y la proyección para no llevarme sorpresas.";
+function costsConfigPrompt(tr: Traductor): string {
+  return esc(tr("costs.promptConfig"));
+}
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 const money4 = (n: number) => `$${n.toFixed(n < 0.1 ? 4 : 2)}`;
@@ -24,6 +28,7 @@ function esc(s: string): string {
 }
 
 export async function renderCosts(env: Env, saved = false): Promise<string> {
+  const tr = traductor(env);
   const db = new Db(env.DB);
   const thirtyDays = Date.now() - 30 * 86_400_000;
   const todayStr = new Date().toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
@@ -77,61 +82,63 @@ export async function renderCosts(env: Env, saved = false): Promise<string> {
 
   const budgetCard = `
     <div class="card bg-panel border border-line p-[18px]">
-      ${saved ? `<div class="border border-ok text-ok px-3 py-2 text-[12.5px] mb-3" style="background:var(--panel2)">✓ Presupuesto guardado.</div>` : ""}
+      ${saved ? `<div class="border border-ok text-ok px-3 py-2 text-[12.5px] mb-3" style="background:var(--panel2)">✓ ${esc(tr("costs.presupuestoGuardado"))}</div>` : ""}
       <div class="flex flex-wrap items-center gap-2 mb-2">
-        <span class="font-display font-semibold text-[14px]">🎯 Presupuesto mensual de IA</span>
-        ${hasBudget && pct >= 100 ? `<span class="text-[9px] px-1.5 py-0.5 border border-bad text-bad">límite alcanzado — el bot bajó al modelo económico</span>` : ""}
+        <span class="font-display font-semibold text-[14px]">${esc(tr("costs.presupuestoMensual"))}</span>
+        ${hasBudget && pct >= 100 ? `<span class="text-[9px] px-1.5 py-0.5 border border-bad text-bad">${esc(tr("costs.limiteAlcanzado"))}</span>` : ""}
       </div>
       ${hasBudget
         ? `
       <div class="flex items-baseline justify-between text-[12.5px] mb-2">
-        <span class="text-muted">Gastado este mes: <b class="text-cream">${money(monthToDate)}</b> de ${money(budget)}</span>
+        <span class="text-muted">${esc(tr("costs.gastadoEsteMes"))} <b class="text-cream">${money(monthToDate)}</b> ${esc(tr("costs.deTuTope"))} ${money(budget)}</span>
         <span class="text-[11px] font-semibold" style="color:${barColor}">${pct}%</span>
       </div>
       <div style="height:12px;background:var(--panel2);border:1px solid var(--line);overflow:hidden">
         <div style="width:${pct}%;height:100%;background:${barColor}"></div>
       </div>`
-        : `<p class="text-[12.5px] text-muted mb-2 leading-relaxed">Sin límite configurado. Ponle un tope: al alcanzarlo, el bot sigue contestando pero solo con el modelo económico — nunca se queda callado ni te lleva sorpresas.</p>`}
+        : `<p class="text-[12.5px] text-muted mb-2 leading-relaxed">${esc(tr("costs.sinLimite"))}</p>`}
       ${!hasBudget
         ? `
       <div class="mb-[14px]" style="border-top:1px dashed var(--line);padding-top:14px">
         <p class="text-[11px] text-dim leading-relaxed mb-3">
-          Esta tab rastrea <b class="text-muted">cuánto gasta tu bot en IA cada mes</b> (exacto, por tokens reales) y,
-          si le pones tope, evita sorpresas: al llegar al límite el bot baja solo al modelo económico
-          en vez de dejar de contestar. No necesitas hacer nada más — pega este prompt en Claude Code
-          si quieres que te ayude a elegir un tope razonable.
+          ${tr("costs.explicacionTab")}
         </p>
-        ${renderConfigPrompt(COSTS_CONFIG_PROMPT)}
+        ${renderConfigPrompt(costsConfigPrompt(tr), undefined, tr)}
       </div>`
         : ""}
-      <p class="text-[11px] text-dim mt-2.5 mb-[14px]">Al ritmo actual, terminarás el mes en <b class="text-muted">${money(projected)}</b> de IA.</p>
+      <p class="text-[11px] text-dim mt-2.5 mb-[14px]">${esc(tr("costs.proyeccionPrefijo"))} <b class="text-muted">${money(projected)}</b> ${esc(tr("costs.proyeccionSufijo"))}</p>
       <form method="POST" action="/admin/costs/budget" class="flex items-center gap-2 flex-wrap">
-        <span class="text-[12px] text-muted">Límite mensual: $</span>
+        <span class="text-[12px] text-muted">${esc(tr("costs.limiteMensualLabel"))}</span>
         <input type="number" name="monthly_budget" min="0" step="0.5" value="${hasBudget ? budget : ""}" placeholder="25"
                style="width:90px;background:var(--bg);border:1px solid var(--line);color:var(--cream);padding:8px 10px;font-size:12.5px;outline:none">
-        <span class="text-[10.5px] text-dim">USD · deja vacío para quitar el límite</span>
+        <span class="text-[10.5px] text-dim">${esc(tr("costs.ayudaLimiteVacio"))}</span>
         <button class="bigbtn font-display font-bold text-[12px] cursor-pointer"
-          style="background:var(--accent);border:1px solid var(--accent);color:#1a1206;box-shadow:3px 3px 0 var(--linelit);padding:8px 16px">Guardar</button>
+          style="background:var(--accent);border:1px solid var(--accent);color:#1a1206;box-shadow:3px 3px 0 var(--linelit);padding:8px 16px">${esc(tr("costs.guardar"))}</button>
       </form>
     </div>`;
+
+  // --- Twilio: costo real del mes -------------------------------------------
+  const tw = await fetchTwilioUsage(env, "ThisMonth");
+  const twMonth = tw.available ? tw.total : 0;
+  const totalMonth = iaMonth + twMonth;
 
   // --- Cards resumen ---------------------------------------------------------
   const cards = `
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
       <div class="card bg-panel border border-line border-l-[3px] border-l-accent p-5">
-        <div class="text-muted text-[11px]">Total este mes</div>
-        <div class="font-display font-bold text-[30px] mt-1 leading-none">${money(iaMonth)}</div>
-        <div class="text-[10px] text-dim mt-1">IA</div>
+        <div class="text-muted text-[11px]">${esc(tr("costs.totalEsteMes"))}</div>
+        <div class="font-display font-bold text-[30px] mt-1 leading-none">${money(totalMonth)}</div>
+        <div class="text-[10px] text-dim mt-1">${esc(tr("costs.iaMasTwilio"))}</div>
       </div>
       <div class="card bg-panel border border-line p-5">
-        <div class="text-muted text-[11px]">🧠 IA (OpenAI)</div>
+        <div class="text-muted text-[11px]">${esc(tr("costs.tarjetaIa"))}</div>
         <div class="font-display font-bold text-[24px] mt-1.5 leading-none">${money(iaMonth)}</div>
-        <div class="text-[10px] text-dim mt-1">hoy ${money4(iaToday)}</div>
+        <div class="text-[10px] text-dim mt-1">${esc(tr("costs.hoy"))} ${money4(iaToday)}</div>
       </div>
       <div class="card bg-panel border border-line p-5">
-        <div class="text-muted text-[11px]">💬 WhatsApp</div>
-        <div class="font-display font-bold text-[24px] mt-1.5 leading-none">—</div>
-        <div class="text-[10px] text-dim mt-1">sin datos aún</div>
+        <div class="text-muted text-[11px]">💬 WhatsApp / Twilio</div>
+        <div class="font-display font-bold text-[24px] mt-1.5 leading-none">${tw.available ? money(twMonth) : "—"}</div>
+        <div class="text-[10px] text-dim mt-1">${tw.available ? `${tw.waConversations} ${esc(tr("costs.conversaciones"))}` : (tw.error ?? esc(tr("costs.noDisponible")))}</div>
       </div>
     </div>`;
 
@@ -145,38 +152,65 @@ export async function renderCosts(env: Env, saved = false): Promise<string> {
         <td class="text-right text-dim text-[11px]">${(m.input / 1000).toFixed(0)}k / ${(m.output / 1000).toFixed(0)}k</td>
         <td class="text-right font-semibold text-cream">${money4(m.cost)}</td>
       </tr>`).join("") ||
-    `<tr><td colspan="4" class="py-3 text-dim text-center text-[12.5px]">Aún no hay uso de IA.</td></tr>`;
+    `<tr><td colspan="4" class="py-3 text-dim text-center text-[12.5px]">${esc(tr("costs.sinUsoIa"))}</td></tr>`;
 
   const iaCard = `
     <div class="card bg-panel border border-line p-[18px]">
-      <div class="font-display font-semibold text-[14px] mb-1">🧠 IA por modelo <span class="text-[10px] text-dim font-normal">(30 días · exacto)</span></div>
+      <div class="font-display font-semibold text-[14px] mb-1">${esc(tr("costs.iaPorModelo"))} <span class="text-[10px] text-dim font-normal">${esc(tr("costs.rango30Dias"))}</span></div>
       <table class="w-full text-[12px] mt-2">
-        <thead><tr class="text-[9.5px] tracking-[.1em] uppercase text-dim text-left"><th class="font-normal pb-2">Modelo</th><th class="font-normal text-right pb-2">Msgs</th><th class="font-normal text-right pb-2">Tokens in/out</th><th class="font-normal text-right pb-2">Costo</th></tr></thead>
+        <thead><tr class="text-[9.5px] tracking-[.1em] uppercase text-dim text-left"><th class="font-normal pb-2">${esc(tr("costs.colModelo"))}</th><th class="font-normal text-right pb-2">${esc(tr("costs.colMsgs"))}</th><th class="font-normal text-right pb-2">${esc(tr("costs.colTokens"))}</th><th class="font-normal text-right pb-2">${esc(tr("costs.colCosto"))}</th></tr></thead>
         <tbody>${modelRows}</tbody>
       </table>
     </div>`;
 
-  // --- Desglose IA por día ------------------------------------------------------
+  // --- Desglose Twilio (real) ------------------------------------------------
+  const twRows = tw.available
+    ? (tw.categories.length
+        ? tw.categories.map((c) => `
+          <tr style="border-top:1px solid var(--line)">
+            <td class="py-2 pr-2 text-cream">${esc(c.label)}</td>
+            <td class="text-right text-dim text-[11px]">${esc(String(c.usage))} ${esc(c.unit)}</td>
+            <td class="text-right font-semibold text-cream">${money4(c.price)}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="3" class="py-3 text-dim text-center text-[12.5px]">${esc(tr("costs.sinCargos"))}</td></tr>`)
+    : `<tr><td colspan="3" class="py-3 text-dim text-center text-[12.5px]">${esc(tw.error ?? esc(tr("costs.twilioNoDisponible")))}</td></tr>`;
+
+  const twSubtotal = tw.available
+    ? `<div class="mt-3 text-[12px] text-muted flex justify-between" style="border-top:1px solid var(--linelit);padding-top:10px">
+         <span>${esc(tr("costs.mensajeria"))} ${money4(tw.messagingTotal)} · ${esc(tr("costs.numeros"))} ${money4(tw.numbersTotal)}</span>
+         <span class="font-bold text-cream">${money(twMonth)}</span>
+       </div>`
+    : "";
+
+  const twCard = `
+    <div class="card bg-panel border border-line p-[18px]">
+      <div class="font-display font-semibold text-[14px] mb-1">${esc(tr("costs.twilioEsteMes"))} <span class="text-[10px] text-dim font-normal">${esc(tr("costs.twilioFuenteFactura"))}</span></div>
+      <table class="w-full text-[12px] mt-2">
+        <thead><tr class="text-[9.5px] tracking-[.1em] uppercase text-dim text-left"><th class="font-normal pb-2">${esc(tr("costs.colConcepto"))}</th><th class="font-normal text-right pb-2">${esc(tr("costs.colUso"))}</th><th class="font-normal text-right pb-2">${esc(tr("costs.colCosto"))}</th></tr></thead>
+        <tbody>${twRows}</tbody>
+      </table>
+      ${twSubtotal}
+    </div>`;
+
+  // --- Costo IA por día ------------------------------------------------------
   const dayRows = [...byDay.entries()]
     .sort((a, b) => (a[0] < b[0] ? 1 : -1))
     .slice(0, 30)
     .map(([day, cost]) => `<tr style="border-top:1px solid var(--line)"><td class="py-1.5 text-muted">${esc(day)}</td><td class="text-right text-cream">${money4(cost)}</td></tr>`)
-    .join("") || `<tr><td colspan="2" class="py-3 text-dim text-center text-[12.5px]">Sin datos.</td></tr>`;
+    .join("") || `<tr><td colspan="2" class="py-3 text-dim text-center text-[12.5px]">${esc(tr("costs.sinDatos"))}</td></tr>`;
 
   const dayCard = `
     <div class="card bg-panel border border-line p-[18px]">
-      <div class="font-display font-semibold text-[14px] mb-1">📅 Costo de IA por día</div>
+      <div class="font-display font-semibold text-[14px] mb-1">${esc(tr("costs.costoPorDia"))}</div>
       <table class="w-full text-[12px] mt-2">
-        <thead><tr class="text-[9.5px] tracking-[.1em] uppercase text-dim text-left"><th class="font-normal pb-2">Día</th><th class="font-normal text-right pb-2">Costo IA</th></tr></thead>
+        <thead><tr class="text-[9.5px] tracking-[.1em] uppercase text-dim text-left"><th class="font-normal pb-2">${esc(tr("costs.colDia"))}</th><th class="font-normal text-right pb-2">${esc(tr("costs.colCostoIa"))}</th></tr></thead>
         <tbody>${dayRows}</tbody>
       </table>
     </div>`;
 
   const note = `
     <p class="text-[10.5px] text-dim leading-relaxed">
-      El costo de <b class="text-muted">IA</b> es exacto (calculado desde los tokens de cada mensaje).
-      El de <b class="text-muted">WhatsApp</b> provendrá de la API de Meta cuando esté disponible en el bot.
-      Los precios de Meta por conversación de WhatsApp se integrarán próximamente.
+      ${tr("costs.notaFuentes")}
     </p>`;
 
   const body = `
@@ -185,14 +219,11 @@ export async function renderCosts(env: Env, saved = false): Promise<string> {
       ${budgetCard}
       <div class="grid grid-cols-1 md:grid-cols-2 gap-[14px]">
         ${iaCard}
-        <div class="card bg-panel border border-line p-[18px]">
-          <div class="font-display font-semibold text-[14px] mb-1">💬 WhatsApp este mes <span class="text-[10px] text-dim font-normal">— próximamente</span></div>
-          <div class="py-8 text-dim text-center text-[12.5px]">La integración de costos de WhatsApp Cloud API estará disponible pronto.</div>
-        </div>
+        ${twCard}
       </div>
       ${dayCard}
       ${note}
     </div>`;
 
-  return layout({ title: "Costos", activeTab: "costs", body, env });
+  return layout({ title: esc(tr("costs.titulo")), activeTab: "costs", body, env });
 }

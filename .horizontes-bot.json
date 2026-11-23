@@ -1,10 +1,6 @@
 {
   "slug": "starter",
-  "version": "1.0.33",
+  "version": "1.0.40",
   "lang": "es",
-  "updatedAt": "2026-07-27T16:52:36.487Z",
-  "paired": {
-    "botId": "bfc03ae2-7349-4910-9a6f-35a07549d5c6",
-    "at": "2026-07-27T20:35:31.390Z"
-  }
+  "updatedAt": "2026-07-30T14:10:25.635Z"
 }

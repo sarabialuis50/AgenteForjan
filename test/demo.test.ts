@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("agents", () => ({ Agent: class {} }));
 
 import worker from "../src/index";
+import { bustIdiomaCache } from "../src/idioma";
 import { demoEnabled, demoOverLimit } from "../src/demo";
 
 const baseEnv = {
@@ -76,6 +77,37 @@ describe("modo demo — rutas", () => {
     const html = await res.text();
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).toContain("&lt;script&gt;");
+  });
+
+  // El prospecto que abre la demo lee el idioma del BOT. Y ojo con el inglés:
+  // "That's" lleva apóstrofo, que dentro del <script> inline rompería el JS si
+  // el texto se pegara sin serializar.
+  it("se pinta en el idioma con el que atiende el bot", async () => {
+    // El idioma base se captura UNA vez por isolate (en producción, un isolate
+    // = un bot). En el test hay que soltarlo para cambiar de idioma.
+    bustIdiomaCache();
+    const res = await worker.fetch(
+      new Request("https://test/demo"),
+      { ...on, BOT_LANGUAGE: "en" } as any,
+      {} as any,
+    );
+    const html = await res.text();
+    expect(html).toContain('lang="en"');
+    expect(html).toContain("Ask me anything");
+    expect(html).toContain("That's the end of the demo");
+    expect(html).not.toContain("Pregúntame lo que quieras");
+
+    bustIdiomaCache();
+    const pt = await worker.fetch(
+      new Request("https://test/demo"),
+      { ...on, BOT_LANGUAGE: "pt-BR" } as any,
+      {} as any,
+    );
+    const htmlPt = await pt.text();
+    expect(htmlPt).toContain('lang="pt-BR"');
+    expect(htmlPt).toContain("Pergunte o que quiser");
+
+    bustIdiomaCache(); // no le dejes el idioma cambiado al siguiente test
   });
 
   it("/demo/poll exige sessionId", async () => {

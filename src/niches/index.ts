@@ -42,3 +42,22 @@ export function getNiche(env: Env): NichePack {
   const id = (env.BOT_NICHE ?? "").trim().toLowerCase();
   return PACKS[id] ?? generico;
 }
+
+/**
+ * Todos los packs registrados. Existe para que el test pueda barrer los 15 y
+ * verificar que cada etiqueta (`*Key`) sí está en los 4 diccionarios — un pack
+ * con una clave inventada pintaría "nicho.x.nav" crudo en el panel.
+ */
+export const ALL_NICHES: readonly NichePack[] = Object.values(PACKS);
+
+/** Todas las claves de interfaz de un pack, en un array (para tests/auditoría). */
+export function nicheLabelKeys(pack: NichePack): string[] {
+  return [
+    pack.recordSingularKey,
+    pack.recordPluralKey,
+    pack.navLabelKey,
+    pack.kpiLabelKey,
+    ...Object.values(pack.statusLabelKeys),
+    ...pack.columns.map((c) => c.labelKey),
+  ];
+}

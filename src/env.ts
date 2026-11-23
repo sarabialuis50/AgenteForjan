@@ -17,6 +17,9 @@ export interface Env {
   WA_DAILY_TEMPLATE_CAP?: string; // tope diario de plantillas HSM (default 250 — tier 1 de Meta)
   BUSINESS_NAME: string;
   BOT_LANGUAGE: string;
+  // Idioma del PANEL, resuelto por el middleware desde el ajuste panel_language.
+  // No viene del wrangler.toml: lo elige el dueño en Configuración.
+  PANEL_LANGUAGE?: string;
   BOT_TIER: "free" | "pro";
   // Nicho del bot (restaurante, inmobiliaria…). Selecciona el "niche pack" que
   // re-etiqueta el dashboard, aporta el playbook del giro y sus columnas.
@@ -24,6 +27,11 @@ export interface Env {
   BOT_NICHE?: string;
   /** "on" enciende el chat web público de demo (/demo). APAGADO por defecto. */
   DEMO_MODE?: string;
+
+  // CANAL WEB — dominios del sitio del negocio, separados por coma
+  // ("minegocio.com, www.minegocio.com"). Sin esta var el canal no existe.
+  // El widget solo responde a peticiones que vengan de esos dominios.
+  WEB_SITES?: string;
   // LLM provider for the chat brain: "anthropic" (default) | "openai" | "xai" | "google".
   // If unset and only OPENAI_API_KEY is present, auto-selects "openai".
   // (Voice transcription + embeddings always run on Cloudflare Workers AI.)

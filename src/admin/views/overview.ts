@@ -1,4 +1,5 @@
 import type { Env } from "../../env";
+import { traductor, type Traductor } from "../i18n";
 import { Db } from "../../db/client";
 import { layout } from "./layout";
 import { costOfUsage, type ModelId } from "../../pricing";
@@ -10,7 +11,7 @@ import { connectionsSummary } from "./conexiones";
 import { KbDocsRepo, FIXTURE_CHUNKS } from "../../kb/docs";
 import { InsightsRepo } from "../../db/insights";
 import { SuggestionsRepo } from "../../db/suggestions";
-import { channelLabel } from "../../channels/labels";
+import { channelLabel, channelColor } from "../../channels/labels";
 import { getNiche } from "../../niches";
 
 function esc(s: string): string {
@@ -20,15 +21,15 @@ function esc(s: string): string {
   );
 }
 
-/** Short relative time in Spanish (ej. "hace 5 min", "hace 2 h", "hace 3 d"). */
-function ago(ms: number | null | undefined): string {
+/** Short relative time (ej. "hace 5 min", "hace 2 h", "hace 3 d"). */
+function ago(ms: number | null | undefined, tr: Traductor): string {
   if (!ms) return "—";
   const min = Math.floor((Date.now() - ms) / 60_000);
-  if (min < 1) return "ahora";
-  if (min < 60) return `hace ${min} min`;
+  if (min < 1) return tr("conversations.ahora");
+  if (min < 60) return tr("overview.haceMinutos").replace("{n}", String(min));
   const h = Math.floor(min / 60);
-  if (h < 24) return `hace ${h} h`;
-  return `hace ${Math.floor(h / 24)} d`;
+  if (h < 24) return tr("overview.haceHoras").replace("{n}", String(h));
+  return tr("overview.haceDias").replace("{n}", String(Math.floor(h / 24)));
 }
 
 /** Two-letter avatar initials from a display name (or channel-id fallback). */
@@ -45,10 +46,17 @@ function agentModelLabel(env: Env, cfg: AgentConfig): string {
   return modelIdFor(env, provider, cfg.modelOverride === "haiku" ? "fast" : "smart");
 }
 
-// Single-letter Spanish day-of-week labels, indexed like Date#getUTCDay() (0 = Dom).
-const DOW_LETTER = ["D", "L", "M", "M", "J", "V", "S"];
+// Single-letter day-of-week labels, indexed like Date#getUTCDay() (0 = domingo).
+function dowLetters(tr: Traductor): string[] {
+  return tr("overview.letrasDias").split(",");
+}
 
 export async function renderOverview(env: Env): Promise<string> {
+  const tr = traductor(env);
+  const boostOn =
+    ((await new (await import("../../db/settings")).SettingsRepo(
+      new (await import("../../db/client")).Db(env.DB),
+    ).get("boost_mode")) ?? "off") === "on";
   const db = new Db(env.DB);
   const niche = getNiche(env);
   const oneDay = Date.now() - 86_400_000;
@@ -137,18 +145,19 @@ export async function renderOverview(env: Env): Promise<string> {
   const isNewBot = recentConvs.length === 0;
 
   // --- Markup: actividad + estado del agente -----------------------------------------
+  const dow = dowLetters(tr);
   const activityChart = `
     <div class="card bg-panel border border-line p-[18px]" style="animation-delay:.22s">
       <div class="font-display font-semibold text-[15px] text-cream flex items-center gap-2 mb-0.5">
         <i data-lucide="bar-chart-3" width="16" height="16" class="text-accent"></i>
-        Actividad — últimos 7 días
+        ${esc(tr("overview.actividad7Dias"))}
       </div>
-      <div class="text-[11px] text-dim mb-1">mensajes procesados por día</div>
+      <div class="text-[11px] text-dim mb-1">${esc(tr("overview.mensajesPorDia"))}</div>
       <div class="flex items-end gap-3" style="height:150px;padding-top:16px">
         ${activityDays
           .map((d) => {
             const pct = d.msgs === 0 ? 3 : Math.max(8, Math.round((d.msgs / activityMax) * 90));
-            const label = d.isToday ? "HOY" : DOW_LETTER[d.dow];
+            const label = esc(d.isToday ? tr("comun.hoy").toUpperCase() : dow[d.dow] ?? "");
             const barColor = d.isToday ? "var(--accent)" : "var(--linelit)";
             const numClass = d.isToday ? "text-accent font-semibold" : "text-muted";
             const labelClass = d.isToday ? "text-accent font-semibold" : "text-dim";
@@ -167,33 +176,45 @@ export async function renderOverview(env: Env): Promise<string> {
     <div class="card bg-panel border border-line p-[18px] flex flex-col" style="animation-delay:.26s">
       <div class="font-display font-semibold text-[15px] text-cream flex items-center gap-2 mb-3.5">
         <i data-lucide="activity" width="16" height="16" class="text-accent"></i>
-        Estado del agente
+        ${esc(tr("overview.estadoDelAgente"))}
       </div>
       <div class="flex flex-col gap-[11px] text-[12.5px]">
         <div class="flex items-center justify-between">
-          <span class="text-muted">Modelo activo</span>
+          <span class="text-muted">${esc(tr("overview.modeloActivo"))}</span>
           <span class="font-semibold font-mono text-[11.5px]">${esc(agentModelLabel(env, agentCfg))}</span>
         </div>
         <div style="height:1px;background:var(--line)"></div>
         <div class="flex items-center justify-between">
-          <span class="text-muted">Tools activas</span>
-          <span class="font-semibold">${agentCfg.enabledToolNames.length} <span class="text-dim font-normal">de ${toolNames.length}</span></span>
+          <span class="text-muted">${esc(tr("overview.toolsActivas"))}</span>
+          <span class="font-semibold">${agentCfg.enabledToolNames.length} <span class="text-dim font-normal">${esc(tr("overview.deTotal"))} ${toolNames.length}</span></span>
         </div>
         <div style="height:1px;background:var(--line)"></div>
         <div class="flex items-center justify-between">
-          <span class="text-muted">Docs de conocimiento</span>
-          <span class="font-semibold">${totalKbDocs} <span class="text-dim font-normal">(${FIXTURE_CHUNKS.length} precargados)</span></span>
+          <span class="text-muted">${esc(tr("overview.docsConocimiento"))}</span>
+          <span class="font-semibold">${totalKbDocs} <span class="text-dim font-normal">(${FIXTURE_CHUNKS.length} ${esc(tr("overview.precargados"))})</span></span>
         </div>
         <div style="height:1px;background:var(--line)"></div>
         <div class="flex items-center justify-between">
-          <span class="text-muted">Resueltas sin humano</span>
+          <span class="text-muted">${esc(tr("overview.resueltasSinHumano"))}</span>
           <span class="font-semibold ${resolvedPct7d === null ? "text-dim" : "text-ok"}">${resolvedPct7d === null ? "—" : `${resolvedPct7d}%`}</span>
         </div>
       </div>
       <a href="/admin/agente" class="bigbtn font-display font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-2"
          style="background:var(--accent);color:#1a1206;border:1px solid var(--accent);box-shadow:4px 4px 0 var(--linelit);padding:13px;margin-top:18px">
-        <i data-lucide="settings-2" width="16" height="16"></i> Ajustar mi agente
+        <i data-lucide="settings-2" width="16" height="16"></i> ${esc(tr("overview.ajustarAgente"))}
       </a>
+      <form method="post" action="/admin/boost" style="margin-top:10px"
+            onsubmit="return confirm(this.dataset.on==='1' ? this.dataset.msgoff : this.dataset.msgon)"
+            data-on="${boostOn ? "1" : "0"}"
+            data-msgoff="${esc(tr("overview.confirmarApagarMasterclass"))}"
+            data-msgon="${esc(tr("overview.confirmarPrenderMasterclass"))}">
+        <button type="submit" class="bigbtn font-display font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-2 w-full"
+                style="${boostOn
+                  ? "background:#16a34a;color:#04150a;border:1px solid #16a34a;box-shadow:4px 4px 0 var(--linelit);padding:13px"
+                  : "background:#111;color:var(--accent);border:1px dashed var(--accent);padding:13px"}">
+          ${esc(boostOn ? tr("overview.masterclassActivo") : tr("overview.activarMasterclass"))}
+        </button>
+      </form>
     </div>`;
 
   // --- Markup: conversaciones recientes + mejoras sugeridas --------------------------
@@ -204,7 +225,7 @@ export async function renderOverview(env: Env): Promise<string> {
         const name = esc(label);
         const initials = initialsOf(label);
         const preview = esc((c.last_msg ?? "").replace(/\s+/g, " ").slice(0, 60)) || "—";
-        const chanColor = c.channel === "whatsapp" ? "var(--wa)" : c.channel === "telegram" ? "var(--tg)" : c.channel === "instagram" ? "var(--ig)" : c.channel === "messenger" ? "var(--fb)" : "var(--accent-2)";
+        const chanColor = channelColor(c.channel);
         return `
         <a href="/admin/conversations?c=${encodeURIComponent(c.id)}" class="convrow flex items-center gap-3" style="padding:12px 18px;border-top:1px solid var(--line);cursor:pointer">
           <div class="flex items-center justify-center flex-none" style="width:36px;height:36px;background:var(--raise);border:1px solid var(--linelit);font-size:12px;font-weight:700;color:var(--accent)">${initials}</div>
@@ -215,27 +236,27 @@ export async function renderOverview(env: Env): Promise<string> {
             </div>
             <div class="text-[12px] text-muted mt-0.5" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${preview}</div>
           </div>
-          <div class="text-[10px] text-dim flex-none">${ago(c.last_message_at)}</div>
+          <div class="text-[10px] text-dim flex-none">${esc(ago(c.last_message_at, tr))}</div>
           <i data-lucide="chevron-right" width="16" height="16" class="arr flex-none" style="color:var(--accent);opacity:0;transform:translateX(-4px);transition:all .15s ease"></i>
         </a>`;
       })
-      .join("") || `<div class="text-center text-[12.5px] text-dim" style="padding:32px 16px">Aún no hay conversaciones.</div>`;
+      .join("") || `<div class="text-center text-[12.5px] text-dim" style="padding:32px 16px">${esc(tr("overview.sinConversaciones"))}</div>`;
 
   const recentConversations = `
     <div class="card bg-panel border border-line" style="animation-delay:.3s">
       <div class="flex items-center justify-between" style="padding:16px 18px 12px">
         <div class="font-display font-semibold text-[15px] text-cream flex items-center gap-2">
           <i data-lucide="messages-square" width="16" height="16" class="text-accent"></i>
-          Conversaciones recientes
+          ${esc(tr("overview.conversacionesRecientes"))}
         </div>
-        <a href="/admin/conversations" class="flex items-center gap-1 text-[11.5px]">ver todas <i data-lucide="arrow-right" width="13" height="13"></i></a>
+        <a href="/admin/conversations" class="flex items-center gap-1 text-[11.5px]">${esc(tr("comun.verTodas"))} <i data-lucide="arrow-right" width="13" height="13"></i></a>
       </div>
       <div>${convRows}</div>
     </div>`;
 
   const suggestionItems =
     proposedSuggestions.length === 0
-      ? `<p class="text-[12px] text-dim">Sin mejoras pendientes.</p>`
+      ? `<p class="text-[12px] text-dim">${esc(tr("overview.sinMejorasPendientes"))}</p>`
       : proposedSuggestions
           .slice(0, 2)
           .map(
@@ -248,13 +269,19 @@ export async function renderOverview(env: Env): Promise<string> {
     <div class="card bg-panel border border-line p-[18px] relative overflow-hidden" style="animation-delay:.34s;background:linear-gradient(160deg,var(--panel2),var(--panel));border-color:var(--linelit)">
       <div class="flex items-center gap-2 mb-1">
         <i data-lucide="sparkles" width="16" height="16" class="text-accent2"></i>
-        <span class="font-display font-semibold text-[15px] text-cream">Mejoras sugeridas</span>
+        <span class="font-display font-semibold text-[15px] text-cream">${esc(tr("overview.mejorasSugeridas"))}</span>
       </div>
       <div class="text-[11px] text-dim mb-3.5">
-        ${proposedSuggestions.length} ${proposedSuggestions.length === 1 ? "sugerencia detectada" : "sugerencias detectadas"} por IA sobre tus conversaciones
+        ${esc(
+          tr(
+            proposedSuggestions.length === 1
+              ? "overview.sugerenciaDetectada"
+              : "overview.sugerenciasDetectadas",
+          ).replace("{n}", String(proposedSuggestions.length)),
+        )}
       </div>
       ${suggestionItems}
-      <a href="/admin/mejoras" class="flex items-center gap-1 text-[11.5px] mt-2.5">ver todas <i data-lucide="arrow-right" width="13" height="13"></i></a>
+      <a href="/admin/mejoras" class="flex items-center gap-1 text-[11.5px] mt-2.5">${esc(tr("comun.verTodas"))} <i data-lucide="arrow-right" width="13" height="13"></i></a>
     </div>`;
 
   const gettingStartedStep = (n: number, icon: string, href: string, title: string, desc: string): string => `
@@ -274,15 +301,15 @@ export async function renderOverview(env: Env): Promise<string> {
     <section class="card p-[18px]" style="animation-delay:0s;border:1px solid var(--accent);background:linear-gradient(160deg,var(--accent-soft),var(--panel))">
       <div class="font-display font-semibold text-[16px] text-cream flex items-center gap-2 mb-1">
         <i data-lucide="rocket" width="17" height="17" class="text-accent"></i>
-        Primeros pasos
+        ${esc(tr("overview.primerosPasos"))}
       </div>
       <p class="text-[12.5px] text-muted mb-4" style="line-height:1.5;max-width:640px">
-        Tu bot está instalado pero todavía no ha atendido a nadie. Con estos 3 pasos lo dejas listo para recibir clientes:
+        ${esc(tr("overview.primerosPasosTexto"))}
       </p>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-[10px]">
-        ${gettingStartedStep(1, "plug-zap", "/admin/conexiones", "Conecta un canal", "WhatsApp, Instagram o el que uses — ahí es donde tu bot va a hablar con tus clientes.")}
-        ${gettingStartedStep(2, "book-open", "/admin/kb", "Llena su conocimiento", "Sube o escribe la info que necesita saber para contestar bien (precios, horarios, servicios…).")}
-        ${gettingStartedStep(3, "sliders-horizontal", "/admin/config", "Revisa la configuración", "Ajusta su tono, el modelo de IA y qué tools tiene activas antes de dejarlo correr solo.")}
+        ${gettingStartedStep(1, "plug-zap", "/admin/conexiones", esc(tr("overview.pasoCanal")), esc(tr("overview.pasoCanalDesc")))}
+        ${gettingStartedStep(2, "book-open", "/admin/kb", esc(tr("overview.pasoKb")), esc(tr("overview.pasoKbDesc")))}
+        ${gettingStartedStep(3, "sliders-horizontal", "/admin/config", esc(tr("overview.pasoConfig")), esc(tr("overview.pasoConfigDesc")))}
       </div>
     </section>`
     : "";
@@ -295,40 +322,40 @@ export async function renderOverview(env: Env): Promise<string> {
           <div class="absolute top-3 right-3 text-[9.5px] tracking-[.2em] text-dim uppercase">01</div>
           <div class="flex items-center gap-2 text-muted">
             <i data-lucide="message-circle" width="15" height="15"></i>
-            <span class="text-[11px] tracking-[.05em]">MENSAJES HOY</span>
+            <span class="text-[11px] tracking-[.05em]">${esc(tr("overview.mensajesHoy"))}</span>
           </div>
           <div class="glow font-display font-bold text-[38px] leading-none mt-3">${todayMsgs}</div>
-          <div class="text-[11px] text-dim mt-2">últimas 24 horas</div>
+          <div class="text-[11px] text-dim mt-2">${esc(tr("overview.ultimas24h"))}</div>
         </div>
 
         <div class="card bg-panel border border-line p-4 relative overflow-hidden" style="animation-delay:.06s">
           <div class="absolute top-3 right-3 text-[9.5px] tracking-[.2em] text-dim uppercase">02</div>
           <div class="flex items-center gap-2 text-muted">
             <i data-lucide="users" width="15" height="15"></i>
-            <span class="text-[11px] tracking-[.05em]">CLIENTES ÚNICOS</span>
+            <span class="text-[11px] tracking-[.05em]">${esc(tr("overview.clientesUnicos"))}</span>
           </div>
           <div class="glow font-display font-bold text-[38px] leading-none mt-3">${todayConvs}</div>
-          <div class="text-[11px] text-dim mt-2">conversaciones distintas hoy</div>
+          <div class="text-[11px] text-dim mt-2">${esc(tr("overview.conversacionesDistintasHoy"))}</div>
         </div>
 
         <div class="card bg-panel border border-line p-4 relative overflow-hidden" style="animation-delay:.1s">
           <div class="absolute top-3 right-3 text-[9.5px] tracking-[.2em] text-dim uppercase">03</div>
           <div class="flex items-center gap-2 text-muted">
             <i data-lucide="${niche.navIcon}" width="15" height="15"></i>
-            <span class="text-[11px] tracking-[.05em]">${niche.kpiLabel.toUpperCase()}</span>
+            <span class="text-[11px] tracking-[.05em]">${esc(tr(niche.kpiLabelKey).toUpperCase())}</span>
           </div>
           <div class="glow font-display font-bold text-[38px] leading-none mt-3 text-accent">${todayLeads}</div>
-          <div class="text-[11px] text-dim mt-2">nuevos hoy</div>
+          <div class="text-[11px] text-dim mt-2">${esc(tr("overview.nuevosHoy"))}</div>
         </div>
 
         <div class="card bg-panel border border-line p-4 relative overflow-hidden" style="animation-delay:.14s">
           <div class="absolute top-3 right-3 text-[9.5px] tracking-[.2em] text-dim uppercase">04</div>
           <div class="flex items-center gap-2 text-muted">
             <i data-lucide="coins" width="15" height="15"></i>
-            <span class="text-[11px] tracking-[.05em]">COSTO DEL MES</span>
+            <span class="text-[11px] tracking-[.05em]">${esc(tr("overview.costoDelMes"))}</span>
           </div>
           <div class="glow font-display font-bold text-[38px] leading-none mt-3">$${totalCost.toFixed(2)}</div>
-          <div class="text-[11px] text-dim mt-2">${monthMsgs} mensajes · Claude · 30 días</div>
+          <div class="text-[11px] text-dim mt-2">${esc(tr("overview.costoPie").replace("{n}", String(monthMsgs)))}</div>
         </div>
       </section>
 
@@ -336,30 +363,30 @@ export async function renderOverview(env: Env): Promise<string> {
         <div class="flex items-center justify-between">
           <div class="font-display font-semibold text-[15px] text-cream flex items-center gap-2">
             <i data-lucide="activity" width="16" height="16" class="text-accent"></i>
-            Salud del bot
+            ${esc(tr("overview.saludDelBot"))}
           </div>
           <a href="/admin/tickets" class="flex items-center gap-1 text-[11.5px]">
-            ver tickets <i data-lucide="arrow-right" width="13" height="13"></i>
+            ${esc(tr("overview.verTickets"))} <i data-lucide="arrow-right" width="13" height="13"></i>
           </a>
         </div>
         <div class="mt-3" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           ${
             openTickets > 0
-              ? `<span style="font-size:9px;color:var(--bad);border:1px solid var(--bad);padding:1px 6px">⚠ ${openTickets} tickets abiertos</span>`
-              : `<span style="font-size:9px;color:var(--ok);border:1px solid var(--ok);padding:1px 6px">✓ 0 tickets abiertos</span>`
+              ? `<span style="font-size:9px;color:var(--bad);border:1px solid var(--bad);padding:1px 6px">⚠ ${esc(tr("overview.ticketsAbiertos").replace("{n}", String(openTickets)))}</span>`
+              : `<span style="font-size:9px;color:var(--ok);border:1px solid var(--ok);padding:1px 6px">✓ ${esc(tr("overview.ticketsAbiertos").replace("{n}", "0"))}</span>`
           }
           ${(() => {
             // Cuando el bot escala a humano, ¿alguien se entera? Antes esto
             // fallaba en silencio; ahora se ve aquí en rojo si falta configurar.
             const notify = handoffNotifyStatus(env);
             return notify.ok
-              ? `<span style="font-size:9px;color:var(--ok);border:1px solid var(--ok);padding:1px 6px">✓ handoff avisa por ${notify.channels.join(" + ")}</span>`
-              : `<span style="font-size:9px;color:var(--bad);border:1px solid var(--bad);padding:1px 6px">⚠ HANDOFF SIN AVISO — el bot crea tickets pero NADIE recibe notificación (configura Telegram, WhatsApp o email del dueño)</span>`;
+              ? `<span style="font-size:9px;color:var(--ok);border:1px solid var(--ok);padding:1px 6px">✓ ${esc(tr("overview.handoffAvisa").replace("{n}", notify.channels.join(" + ")))}</span>`
+              : `<span style="font-size:9px;color:var(--bad);border:1px solid var(--bad);padding:1px 6px">⚠ ${esc(tr("overview.handoffSinAviso"))}</span>`;
           })()}
           ${(() => {
             const conn = connectionsSummary(env);
             const ok = conn.connected > 0;
-            return `<a href="/admin/conexiones" style="font-size:9px;color:${ok ? "var(--ok)" : "var(--bad)"};border:1px solid ${ok ? "var(--ok)" : "var(--bad)"};padding:1px 6px;text-decoration:none">${ok ? "✓" : "⚠"} ${conn.connected}/${conn.total} canales conectados</a>`;
+            return `<a href="/admin/conexiones" style="font-size:9px;color:${ok ? "var(--ok)" : "var(--bad)"};border:1px solid ${ok ? "var(--ok)" : "var(--bad)"};padding:1px 6px;text-decoration:none">${ok ? "✓" : "⚠"} ${esc(tr("overview.canalesConectados").replace("{n}", `${conn.connected}/${conn.total}`))}</a>`;
           })()}
         </div>
       </section>
@@ -375,5 +402,5 @@ export async function renderOverview(env: Env): Promise<string> {
       </section>
     </div>`;
 
-  return layout({ title: "Overview", activeTab: "overview", body, env });
+  return layout({ title: esc(tr("nav.overview")), activeTab: "overview", body, env });
 }

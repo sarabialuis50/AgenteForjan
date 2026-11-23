@@ -9,6 +9,7 @@
  * número — p.ej. 250 conversaciones iniciadas por el negocio cada 24h).
  */
 import { Db } from "./db/client";
+import type { Traductor } from "./admin/i18n";
 
 export interface SegmentMember {
   conversationId: string;
@@ -25,43 +26,66 @@ export interface SegmentDef {
   desc: string;
 }
 
-export const SEGMENTS: SegmentDef[] = [
-  {
-    id: "quiero_sin_click",
-    label: "Mandaron QUIERO pero NO clickearon la oferta",
-    desc: "Pidieron el link con la keyword y se quedaron a medio camino — el follow-up más caliente.",
-  },
-  {
-    id: "click_oferta",
-    label: "Clickearon la oferta",
-    desc: "Ya vieron la página de la oferta — empujón de cierre o resolver la última duda.",
-  },
-  {
-    id: "calientes",
-    label: "Leads calientes 🔥",
-    desc: "La IA los etiquetó con intención clara de compra (minería de conversaciones).",
-  },
-  {
-    id: "tibios",
-    label: "Leads tibios 🌤️",
-    desc: "Interesados con dudas sin resolver — mensaje que ataque su objeción.",
-  },
-  {
-    id: "objecion_precio",
-    label: "Objeción: precio 💰",
-    desc: "No compraron por precio — mensaje del plan mensual o del valor de los bonos.",
-  },
-  {
-    id: "objecion_tiempo",
-    label: "Objeción: tiempo ⏰",
-    desc: "Dijeron “luego lo veo” — recordatorio del deadline del replay.",
-  },
-  {
-    id: "todos",
-    label: "Todos los que han escrito",
-    desc: "Cualquier conversación con al menos un mensaje del cliente.",
-  },
-];
+/**
+ * Los ids son datos: viajan en el formulario de campañas y se guardan con el
+ * envío. NUNCA se traducen — solo el texto de pantalla (label/desc).
+ */
+const SEGMENT_IDS = [
+  "quiero_sin_click",
+  "click_oferta",
+  "calientes",
+  "tibios",
+  "objecion_precio",
+  "objecion_tiempo",
+  "interes_forja",
+  "todos",
+] as const;
+
+/** Los segmentos con su texto en el idioma del panel (para pintarlos). */
+export function segments(tr: Traductor): SegmentDef[] {
+  return [
+    {
+      id: "quiero_sin_click",
+      label: tr("campanas.segQuieroSinClickLabel"),
+      desc: tr("campanas.segQuieroSinClickDesc"),
+    },
+    {
+      id: "click_oferta",
+      label: tr("campanas.segClickOfertaLabel"),
+      desc: tr("campanas.segClickOfertaDesc"),
+    },
+    {
+      id: "calientes",
+      label: tr("campanas.segCalientesLabel"),
+      desc: tr("campanas.segCalientesDesc"),
+    },
+    {
+      id: "tibios",
+      label: tr("campanas.segTibiosLabel"),
+      desc: tr("campanas.segTibiosDesc"),
+    },
+    {
+      id: "objecion_precio",
+      label: tr("campanas.segObjecionPrecioLabel"),
+      desc: tr("campanas.segObjecionPrecioDesc"),
+    },
+    {
+      id: "objecion_tiempo",
+      label: tr("campanas.segObjecionTiempoLabel"),
+      desc: tr("campanas.segObjecionTiempoDesc"),
+    },
+    {
+      id: "interes_forja",
+      label: tr("campanas.segInteresForjaLabel"),
+      desc: tr("campanas.segInteresForjaDesc"),
+    },
+    {
+      id: "todos",
+      label: tr("campanas.segTodosLabel"),
+      desc: tr("campanas.segTodosDesc"),
+    },
+  ];
+}
 
 const WINDOW_MS = 24 * 3600_000;
 // Margen: no mandamos free-form si la ventana cierra en <1h (riesgo de rebote).
@@ -106,6 +130,29 @@ function whereFor(segmentId: string): { joins: string; where: string } {
         joins: "JOIN conv_labels l ON l.conversation_id = c.id",
         where: "WHERE l.objection = 'tiempo'",
       };
+    case "interes_forja":
+      return {
+        joins: "",
+        where: `WHERE c.id IN (
+            SELECT conversation_id FROM messages
+            WHERE role = 'user' AND created_at > (strftime('%s','now') - 24*3600) * 1000
+              AND (lower(content) LIKE '%forja%'
+                OR lower(content) LIKE '%membres%'
+                OR lower(content) LIKE '%precio%'
+                OR lower(content) LIKE '%cuesta%'
+                OR lower(content) LIKE '%comunidad%')
+          )
+          AND c.id NOT IN (
+            SELECT conversation_id FROM messages
+            WHERE role = 'user'
+              AND (lower(content) LIKE '%ya me un%'
+                OR lower(content) LIKE '%ya entr%'
+                OR lower(content) LIKE '%ya pagu%'
+                OR lower(content) LIKE '%ya compr%'
+                OR lower(content) LIKE '%ya soy miembro%')
+          )
+          AND (c.paused_until IS NULL OR c.paused_until < strftime('%s','now') * 1000)`,
+      };
     case "todos":
       return { joins: "", where: "" };
     default:
@@ -135,23 +182,22 @@ export async function segmentMembers(
 
 export interface SegmentCount {
   id: string;
-  label: string;
-  desc: string;
   total: number;
   inWindow: number;
   outWindow: number;
 }
 
-/** Conteos de todos los segmentos (para pintar la página de campañas). */
+/**
+ * Conteos de todos los segmentos (para pintar la página de campañas).
+ * Solo números: el texto lo pone la vista con `segments(tr)`.
+ */
 export async function segmentCounts(db: Db, now = Date.now()): Promise<SegmentCount[]> {
   const out: SegmentCount[] = [];
-  for (const seg of SEGMENTS) {
-    const members = await segmentMembers(db, seg.id, now);
+  for (const id of SEGMENT_IDS) {
+    const members = await segmentMembers(db, id, now);
     const inW = members.filter((m) => m.inWindow).length;
     out.push({
-      id: seg.id,
-      label: seg.label,
-      desc: seg.desc,
+      id,
       total: members.length,
       inWindow: inW,
       outWindow: members.length - inW,

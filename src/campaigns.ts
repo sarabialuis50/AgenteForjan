@@ -90,6 +90,10 @@ export async function sendCampaign(
      *  agente tenga contexto cuando el cliente responda ("SÍ", "REPLAY"…). */
     template?: { sid: string; variables?: Record<string, string>; body?: string };
     now?: number;
+    /** Máximo de envíos en ESTA corrida (el resto queda para la siguiente). */
+    limit?: number;
+    /** Pausa entre un envío y el siguiente, para no soltarlos todos de golpe. */
+    delayMs?: number;
   },
 ): Promise<CampaignResult> {
   const now = opts.now ?? Date.now();
@@ -110,10 +114,19 @@ export async function sendCampaign(
     failed: 0,
   };
 
+  const limit = opts.limit ?? Infinity;
+  let enviados = 0;
   for (const m of members) {
+    if (enviados >= limit) break;
     const useFreeform = m.inWindow && opts.freeformText;
     const useTemplate = !m.inWindow && opts.template;
     if (!useFreeform && !useTemplate) continue;
+
+    // Espaciado: se aplica ANTES de cada envío salvo el primero, para que la
+    // ráfaga se sienta humana y no como un broadcast simultáneo.
+    if (enviados > 0 && opts.delayMs) {
+      await new Promise((r) => setTimeout(r, opts.delayMs));
+    }
 
     if (useTemplate && spent >= cap) {
       result.skippedQuota++;
@@ -141,12 +154,16 @@ export async function sendCampaign(
     try {
       if (useFreeform) {
         const channel = m.channel as ChannelId;
+        // {nombre} → primer nombre del contacto. Sin nombre, la frase se queda
+        // natural: "Oye {nombre}, te aviso" → "Oye, te aviso".
+        const text = personalize(opts.freeformText!, m.name);
         await pickAdapter(channel).sendReply(
-          { channel, channelUserId: m.channelUserId, chunks: [opts.freeformText!] },
+          { channel, channelUserId: m.channelUserId, chunks: [text] },
           env,
         );
-        await msgs.append(m.conversationId, "assistant", opts.freeformText!);
+        await msgs.append(m.conversationId, "assistant", text);
         result.sentFreeform++;
+        enviados++;
       } else {
         await sendTwilioTemplate(env, m.channelUserId, opts.template!.sid, opts.template!.variables);
         // Persistimos el TEXTO real (variables sustituidas), no el SID: cuando
@@ -158,6 +175,7 @@ export async function sendCampaign(
           rendered ?? `[plantilla ${opts.template!.sid} enviada]`,
         );
         result.sentTemplate++;
+        enviados++;
         spent++;
       }
     } catch (e) {
@@ -173,6 +191,16 @@ export async function sendCampaign(
       `dup=${result.skippedDuplicate} cuota=${result.skippedQuota} fail=${result.failed}`,
   );
   return result;
+}
+
+/** Sustituye {nombre} por el primer nombre; si no hay, limpia la coma sobrante. */
+export function personalize(text: string, name: string | null): string {
+  const first = (name ?? "").trim().split(/\s+/)[0] ?? "";
+  if (first) return text.replaceAll("{nombre}", first);
+  // Sin nombre: quitamos el placeholder Y el espacio previo, conservando la
+  // puntuación ("Oye {nombre}, te aviso" → "Oye, te aviso"), y limpiamos una
+  // coma huérfana si el texto empezaba con el nombre.
+  return text.replace(/[ \t]*\{nombre\}/g, "").replace(/^[,\s]+/, "");
 }
 
 /** "Hola {{1}}" + {"1":"Ana"} → "Hola Ana". null si no hay body. */

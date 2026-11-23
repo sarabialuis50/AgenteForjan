@@ -49,13 +49,24 @@ export function shouldVerify(replyText: string, turnUsedKb: boolean): boolean {
 // Respuesta segura en el tono del bot, por idioma (BOT_LANGUAGE). Español por
 // default — es el mercado del template.
 const SAFE_REPLY_BY_LANG: Record<string, string> = {
-  es: "Esa me la confirma el equipo — dame un momento y te digo bien, para no darte un dato equivocado.",
+  "es-419": "Esa me la confirma el equipo — dame un momento y te digo bien, para no darte un dato equivocado.",
+  "es-ES": "Eso me lo confirma el equipo — dame un momento y te digo seguro, para no darte un dato equivocado.",
   en: "Let me double-check that with the team so I don't give you the wrong info — I'll get back to you in a moment.",
-  pt: "Deixa eu confirmar isso com a equipe para não te passar um dado errado — já te retorno.",
+  "pt-BR": "Deixa eu confirmar isso com a equipe para não te passar um dado errado — já te retorno.",
 };
 
+/**
+ * Antes esto indexaba con el valor crudo de BOT_LANGUAGE ("es-MX", "en-US"),
+ * que NUNCA coincidía con las claves "es"/"en"/"pt": todos los bots caían al
+ * español. Un bot en inglés soltaba esta frase en español justo en el momento
+ * más delicado — cuando el blindaje frena un dato inventado.
+ */
 export function safeConfirmReply(lang: string | undefined): string {
-  return SAFE_REPLY_BY_LANG[(lang ?? "es").toLowerCase()] ?? SAFE_REPLY_BY_LANG.es;
+  const v = (lang ?? "").trim().toLowerCase();
+  if (v === "es-es" || v === "es_es") return SAFE_REPLY_BY_LANG["es-ES"];
+  if (v.startsWith("pt")) return SAFE_REPLY_BY_LANG["pt-BR"];
+  if (v.startsWith("en")) return SAFE_REPLY_BY_LANG.en;
+  return SAFE_REPLY_BY_LANG["es-419"];
 }
 
 async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {

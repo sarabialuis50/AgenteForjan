@@ -3,6 +3,7 @@
 // Empty states: si no está conectado Stripe / falta el link de Google, guía a
 // conectarlo en vez de mostrar una tabla vacía sin contexto.
 import type { Env } from "../../env";
+import { traductor, type Traductor } from "../i18n";
 import { Db } from "../../db/client";
 import { SettingsRepo, SETTING_KEYS } from "../../db/settings";
 import { stripeConfigured } from "../../integrations/stripe";
@@ -10,11 +11,9 @@ import { layout, renderConfigPrompt } from "./layout";
 
 // Prompt que el dueño pega a su agente (Claude Code) para conectar Stripe y
 // prender Cobros. Vive en el empty-state cuando aún no hay Stripe conectado.
-const COBROS_PROMPT =
-  "Configura Cobros por WhatsApp en mi bot de Forja: guíame a conectar mi Stripe " +
-  "(poner mi STRIPE_SECRET_KEY como secret del Worker con wrangler secret put), " +
-  "activa el toggle de Cobros en Configuración, y explícame cómo el bot genera y " +
-  "manda links de pago por WhatsApp y me avisa cuando pagan.";
+function cobrosPrompt(tr: Traductor): string {
+  return tr("cobros.promptConfig");
+}
 
 type PayRow = {
   id: string;
@@ -30,11 +29,20 @@ type PayRow = {
   channel_user_id: string | null;
 };
 
-const STATUS: Record<string, { label: string; color: string }> = {
-  paid: { label: "PAGADO", color: "var(--ok)" },
-  pending: { label: "PENDIENTE", color: "var(--accent-2)" },
-  canceled: { label: "CANCELADO", color: "var(--dim)" },
-};
+function esc(s: string): string {
+  return s.replace(
+    /[&<>"']/g,
+    (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!),
+  );
+}
+
+function statusMap(tr: Traductor): Record<string, { label: string; color: string }> {
+  return {
+    paid: { label: esc(tr("cobros.estadoPagado")), color: "var(--ok)" },
+    pending: { label: esc(tr("cobros.estadoPendiente")), color: "var(--accent-2)" },
+    canceled: { label: esc(tr("cobros.estadoCancelado")), color: "var(--dim)" },
+  };
+}
 
 function money(cents: number, currency: string): string {
   const cur = (currency || "mxn").toUpperCase();
@@ -65,6 +73,7 @@ function connectCard(icon: string, title: string, stepsHtml: string): string {
 }
 
 export async function renderCobros(env: Env): Promise<string> {
+  const tr = traductor(env);
   const db = new Db(env.DB);
   const settings = await new SettingsRepo(db).all();
   const connected = stripeConfigured(env);
@@ -102,44 +111,43 @@ export async function renderCobros(env: Env): Promise<string> {
   if (!connected) {
     cobrosBody += connectCard(
       "credit-card",
-      "Conecta tu Stripe para cobrar por WhatsApp",
-      `1. Saca tu llave secreta en <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener">dashboard.stripe.com/apikeys</a> (empieza con <code style="background:var(--bg);border:1px solid var(--line);padding:1px 5px">sk_live_…</code>).<br>
-       2. Pídele a tu agente (Claude Code) que la guarde como el secreto <code style="background:var(--bg);border:1px solid var(--line);padding:1px 5px">STRIPE_SECRET_KEY</code>.<br>
-       3. Prende <b class="text-cream">💰 Cobros por WhatsApp</b> en <a href="/admin/config">Configuración</a>.<br>
-       <span class="text-dim">Mientras no esté conectado, el bot no inventa cobros — le dice al cliente que tú lo confirmas.</span>`,
+      esc(tr("cobros.conectaStripeTitulo")),
+      tr("cobros.conectaStripePasos"),
     );
     cobrosBody += `<div style="margin-bottom:16px">${renderConfigPrompt(
-      COBROS_PROMPT,
-      "¿No sabes de llaves ni secrets? Copia esto y pégaselo a tu agente (Claude Code): te conecta Stripe y prende los cobros paso a paso.",
+      cobrosPrompt(tr),
+      esc(tr("cobros.promptAyuda")),
+    tr,
     )}</div>`;
   } else if (!paymentsOn) {
     cobrosBody += connectCard(
       "circle-alert",
-      "Stripe conectado, pero Cobros está apagado",
-      `Tu llave ya está lista. Solo prende <b class="text-cream">💰 Cobros por WhatsApp</b> en <a href="/admin/config">Configuración</a> para que el bot mande links de pago.`,
+      esc(tr("cobros.stripeApagadoTitulo")),
+      tr("cobros.stripeApagadoTexto"),
     );
   }
 
   // Stats.
   cobrosBody += `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px">
-    ${statCard("Cobrado", money(agg?.paid ?? 0, cur), "pagos completados")}
-    ${statCard("Pendiente", money(agg?.pending ?? 0, cur), "links sin pagar")}
-    ${statCard("Cobros generados", String(agg?.n ?? 0))}
+    ${statCard(esc(tr("cobros.statCobrado")), money(agg?.paid ?? 0, cur), esc(tr("cobros.statCobradoSub")))}
+    ${statCard(esc(tr("cobros.statPendiente")), money(agg?.pending ?? 0, cur), esc(tr("cobros.statPendienteSub")))}
+    ${statCard(esc(tr("cobros.statGenerados")), String(agg?.n ?? 0))}
   </div>`;
 
   // Lista o empty.
   if (rows.length === 0) {
     cobrosBody += `<div class="bg-panel border border-line" style="padding:36px 18px;text-align:center">
-      <p class="text-dim" style="font-size:12.5px">Aún no hay cobros. Cuando el bot mande un link de pago, aparecerá aquí con su estado.</p>
+      <p class="text-dim" style="font-size:12.5px">${esc(tr("cobros.sinCobros"))}</p>
     </div>`;
   } else {
+    const STATUS = statusMap(tr);
     const list = rows
       .map((r) => {
         const st = STATUS[r.status] ?? { label: r.status.toUpperCase(), color: "var(--muted)" };
         const when = new Date((r.status === "paid" && r.paid_at ? r.paid_at : r.created_at)).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
         const who = r.channel_user_id ? `${r.channel ?? ""} · ${r.channel_user_id.slice(-8)}` : "—";
-        const desc = (r.description ?? "Cobro").replace(/[<>]/g, "");
-        const openConv = r.conversation_id ? `<a href="/admin/conversations?c=${encodeURIComponent(r.conversation_id)}" class="text-dim" style="font-size:11px" title="Ver conversación">ver chat →</a>` : "";
+        const desc = (r.description ?? tr("cobros.cobroGenerico")).replace(/[<>]/g, "");
+        const openConv = r.conversation_id ? `<a href="/admin/conversations?c=${encodeURIComponent(r.conversation_id)}" class="text-dim" style="font-size:11px" title="${esc(tr("cobros.verConversacionTitulo"))}">${esc(tr("cobros.verChat"))}</a>` : "";
         return `<div class="datarow bg-panel border border-line" style="padding:13px 16px;margin-bottom:8px;display:flex;align-items:center;gap:14px">
           <div style="min-width:0;flex:1">
             <div class="text-cream font-display font-semibold" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${desc}</div>
@@ -159,34 +167,33 @@ export async function renderCobros(env: Env): Promise<string> {
   if (!reviewUrl) {
     reseñasBody = connectCard(
       "star",
-      "Pon tu link de Google para pedir reseñas",
-      `El bot invita a dejar reseña a quien quedó contento — pero necesita tu link de Google Business.<br>
-       Pégalo en <a href="/admin/config">Configuración → “Tu link de reseñas de Google”</a> y prende <b class="text-cream">🌟 Pide reseñas</b>.`,
+      esc(tr("cobros.linkResenasTitulo")),
+      tr("cobros.linkResenasPasos"),
     );
   } else {
     reseñasBody = `<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px">
-      ${statCard("Reseñas pedidas", String(reviews?.n ?? 0), reviews?.last ? `última: ${new Date(reviews.last).toLocaleDateString("es-MX")}` : "aún ninguna")}
-      ${statCard("Estado", reviewsOn ? "Activo" : "Apagado", reviewsOn ? "" : "préndelo en Configuración")}
+      ${statCard(esc(tr("cobros.statResenasPedidas")), String(reviews?.n ?? 0), reviews?.last ? `${esc(tr("cobros.ultimaFecha"))} ${new Date(reviews.last).toLocaleDateString("es-MX")}` : esc(tr("cobros.resenasNinguna")))}
+      ${statCard(esc(tr("cobros.statEstado")), reviewsOn ? esc(tr("cobros.estadoActivo")) : esc(tr("cobros.estadoApagado")), reviewsOn ? "" : esc(tr("cobros.prendeloEnConfig")))}
     </div>
-    <div class="text-dim" style="font-size:11.5px;margin-top:10px">Tu link: <a href="${reviewUrl.replace(/"/g, "&quot;")}" target="_blank" rel="noopener">${reviewUrl.replace(/[<>]/g, "")}</a>
-    <span class="text-dim"> — Google no nos deja leer las reseñas que llegan; aquí ves a cuántos se las pediste.</span></div>`;
+    <div class="text-dim" style="font-size:11.5px;margin-top:10px">${esc(tr("cobros.tuLink"))} <a href="${reviewUrl.replace(/"/g, "&quot;")}" target="_blank" rel="noopener">${reviewUrl.replace(/[<>]/g, "")}</a>
+    <span class="text-dim"> — ${esc(tr("cobros.notaResenas"))}</span></div>`;
   }
 
   const body = `
     <div class="card">
       <section style="margin-bottom:30px">
         <h2 class="font-display font-semibold text-cream" style="font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px">
-          <i data-lucide="wallet" width="17" height="17" style="color:var(--accent)"></i> Cobros por WhatsApp
+          <i data-lucide="wallet" width="17" height="17" style="color:var(--accent)"></i> ${esc(tr("cobros.tituloCobros"))}
         </h2>
         ${cobrosBody}
       </section>
       <section>
         <h2 class="font-display font-semibold text-cream" style="font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px">
-          <i data-lucide="star" width="17" height="17" style="color:var(--accent)"></i> Reseñas
+          <i data-lucide="star" width="17" height="17" style="color:var(--accent)"></i> ${esc(tr("cobros.tituloResenas"))}
         </h2>
         ${reseñasBody}
       </section>
     </div>`;
 
-  return layout({ title: "Cobros", activeTab: "cobros", body, env });
+  return layout({ title: esc(tr("cobros.tituloPagina")), activeTab: "cobros", body, env });
 }

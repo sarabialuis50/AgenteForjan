@@ -7,6 +7,7 @@
 //   Period ∈ ThisMonth | Today | Yesterday | LastMonth | AllTime
 //   Cada registro trae { category, usage, usage_unit, price, price_unit }.
 import type { Env } from "../env";
+import { traductor, type Traductor } from "./i18n";
 
 export interface TwilioUsageCategory {
   category: string; // categoría cruda de Twilio (ej. "channels-messaging")
@@ -36,16 +37,20 @@ const LABELS: Record<string, string> = {
   "channels-whatsapp-conversation-service": "WhatsApp · servicio (Meta)",
   "channels-whatsapp-template-marketing": "Plantilla WhatsApp · marketing",
   "channels-whatsapp-template-utility": "Plantilla WhatsApp · utilidad",
-  "phonenumbers-local": "Renta de número(s)",
-  "phonenumbers": "Renta de número(s)",
-  "phonenumbers-mobile": "Renta de número(s) móvil",
-  "smsmessages-outbound-domestic": "SMS salientes",
-  "mms-outbound": "MMS salientes",
-  "recordings": "Grabaciones",
+  "phonenumbers-local": "twilio.rentaNumero",
+  "phonenumbers": "twilio.rentaNumero",
+  "phonenumbers-mobile": "twilio.rentaNumeroMovil",
+  "smsmessages-outbound-domestic": "twilio.smsSalientes",
+  "mms-outbound": "twilio.mmsSalientes",
+  "recordings": "twilio.grabaciones",
 };
 
-function friendly(cat: string): string {
-  return LABELS[cat] ?? cat.replace(/-/g, " ");
+function friendly(cat: string, tr?: Traductor): string {
+  const clave = LABELS[cat];
+  if (!clave) return cat.replace(/-/g, " ");
+  // Sin traductor (contextos sin panel) se devuelve la clave cruda solo si no
+  // hay nada mejor; con traductor sale en el idioma del dueño.
+  return tr ? tr(clave as never) : clave;
 }
 
 const EMPTY = (period: string, error?: string): TwilioUsage => ({
@@ -63,6 +68,7 @@ export async function fetchTwilioUsage(
   env: Env,
   period: "ThisMonth" | "Today" | "LastMonth" = "ThisMonth",
 ): Promise<TwilioUsage> {
+  const tr = traductor(env);
   const sid = env.TWILIO_ACCOUNT_SID;
   const tok = env.TWILIO_AUTH_TOKEN;
   if (!sid || !tok) return EMPTY(period, "Twilio no está configurado en este bot.");
@@ -99,7 +105,7 @@ export async function fetchTwilioUsage(
         else messagingTotal += price;
         categories.push({
           category: r.category,
-          label: friendly(r.category),
+          label: friendly(r.category, tr),
           usage,
           unit: r.usage_unit,
           price,

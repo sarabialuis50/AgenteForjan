@@ -9,6 +9,7 @@
 // breadcrumb and page title are derived here.
 
 import type { Env } from "../../env";
+import { idiomaHtml, traductor, traductorNeutro, type ClaveI18n, type Traductor } from "../i18n";
 import { isPro, PRO_ONLY_TABS } from "../../config";
 import { getNiche } from "../../niches";
 import type { NichePack } from "../../niches";
@@ -17,51 +18,59 @@ const UPGRADE_URL = "/admin/upgrade";
 
 interface Item {
   id: string;
-  label: string;
+  labelKey: ClaveI18n;
   href: string;
   icon: string; // lucide icon name
 }
 
 interface Section {
-  label: string;
+  labelKey: ClaveI18n;
   items: Item[];
+}
+
+/** Un item con su etiqueta ya traducida — lo que se pinta. */
+interface ItemResuelto {
+  id: string;
+  label: string;
+  href: string;
+  icon: string;
 }
 
 // Navigation model. The item ids + hrefs are load-bearing (views and tests
 // depend on them) — do not rename them. Icons are lucide names.
 const NAV: Section[] = [
   {
-    label: "Inicio",
-    items: [{ id: "overview", label: "Resumen", href: "/admin/overview", icon: "layout-dashboard" }],
+    labelKey: "nav.inicio" as const,
+    items: [{ id: "overview", labelKey: "nav.overview" as const, href: "/admin/overview", icon: "layout-dashboard" }],
   },
   {
-    label: "Bandeja",
+    labelKey: "nav.bandeja" as const,
     items: [
-      { id: "conversations", label: "Conversaciones", href: "/admin/conversations", icon: "messages-square" },
-      { id: "leads", label: "Leads", href: "/admin/leads", icon: "user-plus" },
-      { id: "cobros", label: "Cobros", href: "/admin/cobros", icon: "wallet" },
-      { id: "tickets", label: "Tickets", href: "/admin/tickets", icon: "life-buoy" },
-      { id: "reviews", label: "Reseñas", href: "/admin/reviews", icon: "star" },
-      { id: "campanas", label: "Campañas", href: "/admin/campanas", icon: "megaphone" },
-      { id: "plantillas", label: "Plantillas", href: "/admin/plantillas", icon: "file-text" },
+      { id: "conversations", labelKey: "nav.conversations" as const, href: "/admin/conversations", icon: "messages-square" },
+      { id: "leads", labelKey: "nav.leads" as const, href: "/admin/leads", icon: "user-plus" },
+      { id: "cobros", labelKey: "nav.cobros" as const, href: "/admin/cobros", icon: "wallet" },
+      { id: "tickets", labelKey: "nav.tickets" as const, href: "/admin/tickets", icon: "life-buoy" },
+      { id: "reviews", labelKey: "nav.reviews" as const, href: "/admin/reviews", icon: "star" },
+      { id: "campanas", labelKey: "nav.campanas" as const, href: "/admin/campanas", icon: "megaphone" },
+      { id: "plantillas", labelKey: "nav.plantillas" as const, href: "/admin/plantillas", icon: "file-text" },
     ],
   },
   {
-    label: "Mi Agente",
+    labelKey: "nav.miAgente" as const,
     items: [
-      { id: "agente", label: "Flujo", href: "/admin/agente", icon: "workflow" },
-      { id: "kb", label: "Conocimiento", href: "/admin/kb", icon: "book-open" },
-      { id: "mejoras", label: "Mejoras", href: "/admin/mejoras", icon: "sparkles" },
-      { id: "conexiones", label: "Conexiones", href: "/admin/conexiones", icon: "plug-zap" },
-      { id: "config", label: "Configuración", href: "/admin/config", icon: "sliders-horizontal" },
+      { id: "agente", labelKey: "nav.agente" as const, href: "/admin/agente", icon: "workflow" },
+      { id: "kb", labelKey: "nav.kb" as const, href: "/admin/kb", icon: "book-open" },
+      { id: "mejoras", labelKey: "nav.mejoras" as const, href: "/admin/mejoras", icon: "sparkles" },
+      { id: "conexiones", labelKey: "nav.conexiones" as const, href: "/admin/conexiones", icon: "plug-zap" },
+      { id: "config", labelKey: "nav.config" as const, href: "/admin/config", icon: "sliders-horizontal" },
     ],
   },
   {
-    label: "Análisis",
+    labelKey: "nav.analisis" as const,
     items: [
-      { id: "insights", label: "Insights", href: "/admin/insights", icon: "scan-eye" },
-      { id: "stats", label: "Estadísticas", href: "/admin/stats", icon: "bar-chart-3" },
-      { id: "costs", label: "Costos", href: "/admin/costs", icon: "receipt" },
+      { id: "insights", labelKey: "nav.insights" as const, href: "/admin/insights", icon: "scan-eye" },
+      { id: "stats", labelKey: "nav.stats" as const, href: "/admin/stats", icon: "bar-chart-3" },
+      { id: "costs", labelKey: "nav.costs" as const, href: "/admin/costs", icon: "receipt" },
     ],
   },
 ];
@@ -115,7 +124,7 @@ const GLOBAL_STYLE = `
     --line:#352a1d; --linelit:#4c3a26;
     --accent:#f07a3f; --accent-2:#f5a623; --accent-soft:rgba(240,122,63,.14);
     --cream:#efe7da; --muted:#a1907b; --dim:#726555;
-    --ok:#7fb77e; --info:#7aa2d6; --bad:#d97a6a; --violet:#b99bd6; --wa:#25D366; --tg:#7EC8E3; --ig:#E4405F; --fb:#0052CC;
+    --ok:#7fb77e; --info:#7aa2d6; --bad:#d97a6a; --violet:#b99bd6;
     /* legacy aliases kept so mockup-derived snippets keep working */
     --border:#352a1d; --border-lit:#4c3a26; --green:#7fb77e; --blue:#7aa2d6; --red:#d97a6a;
   }
@@ -192,19 +201,96 @@ const GLOBAL_STYLE = `
 
   /* app shell */
   .shell{min-height:100vh;display:grid;grid-template-columns:248px 1fr;background:var(--bg)}
-  .sb{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+  .sb{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;z-index:40}
   .sb-nav{padding:14px 12px;display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto}
   .sb-sec{font-size:9.5px;letter-spacing:.24em;text-transform:uppercase;padding:14px 10px 6px}
   .live-pill{display:flex;align-items:center;gap:9px;background:var(--panel);border:1px solid var(--line);padding:8px 13px}
 
+  /* Core layout utility fallbacks (instant layout rendering independent of CDN load) */
+  .flex{display:flex}
+  .flex-col{flex-direction:column}
+  .flex-row{flex-direction:row}
+  .items-center{align-items:center}
+  .items-end{align-items:flex-end}
+  .justify-between{justify-content:space-between}
+  .justify-center{justify-content:center}
+  .flex-1{flex:1 1 0%}
+  .flex-none{flex:none}
+  .flex-wrap{flex-wrap:wrap}
+  .relative{position:relative}
+  .absolute{position:absolute}
+  .top-3{top:.75rem}
+  .right-3{right:.75rem}
+  .grid{display:grid}
+  .grid-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}
+  .gap-1{gap:.25rem}
+  .gap-2{gap:.5rem}
+  .gap-3{gap:.75rem}
+  .gap-4{gap:1rem}
+  .gap-\[10px\]{gap:10px}
+  .gap-\[14px\]{gap:14px}
+  .gap-\[18px\]{gap:18px}
+  .gap-\[22px\]{gap:22px}
+  .w-full{width:100%}
+  .h-full{height:100%}
+  .overflow-hidden{overflow:hidden}
+  .font-mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+  .font-display{font-family:'Space Grotesk',ui-sans-serif,sans-serif}
+  .font-bold{font-weight:700}
+  .font-semibold{font-weight:600}
+  .text-cream{color:var(--cream)}
+  .text-muted{color:var(--muted)}
+  .text-dim{color:var(--dim)}
+  .text-accent{color:var(--accent)}
+  .bg-panel{background:var(--panel)}
+  .bg-panel2{background:var(--panel2)}
+  .bg-bg{background:var(--bg)}
+  .border{border-width:1px}
+  .border-line{border-color:var(--line)}
+  .p-4{padding:1rem}
+  .p-\[18px\]{padding:18px}
+
+  /* Crisp Card & Box Borders (guaranteed high-contrast borders on all screens, including OLED mobile) */
+  .card, .cfgcard, .tkcard, .node-card {
+    border: 1px solid var(--linelit) !important;
+    background: var(--panel) !important;
+  }
+  .border { border-style: solid !important; border-width: 1px !important; }
+  .border-line { border-color: var(--linelit) !important; }
+  .border-linelit { border-color: var(--linelit) !important; }
+
+  @media (min-width:640px){
+    .sm\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .sm\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  }
+  @media (min-width:1024px){
+    .lg\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  }
+  .conv-inbox-grid { height: calc(100vh - 200px); min-height: 480px; }
+
   @media (max-width:767px){
-    .shell{grid-template-columns:1fr}
-    .sb{position:sticky;top:0;height:auto;flex-direction:row;align-items:center;border-right:none;border-bottom:1px solid var(--line);overflow-x:auto}
-    .sb-brand{flex:none;border-bottom:none !important;border-right:1px solid var(--line)}
-    .sb-nav{flex-direction:row;align-items:center;gap:4px;padding:8px 10px;overflow-y:visible;overflow-x:auto}
+    html, body { overflow-y: auto !important; height: auto !important; min-height: 100vh; }
+    .shell{grid-template-columns:1fr; min-height: 100vh;}
+    .sb{position:sticky;top:0;height:auto;flex-direction:row;align-items:center;border-right:none;border-bottom:1px solid var(--linelit);overflow-x:auto;z-index:50}
+    .sb-brand{flex:none;padding:10px 12px !important;border-bottom:none !important;border-right:1px solid var(--linelit)}
+    .sb-nav{flex-direction:row;align-items:center;gap:4px;padding:6px 10px;overflow-y:visible;overflow-x:auto}
     .sb-sec{display:none}
     .sb-foot{display:none}
-    .navlink{border-left:none !important;white-space:nowrap;border-bottom:2px solid transparent}
+    .navlink{border-left:none !important;white-space:nowrap;border-bottom:2px solid transparent;padding:6px 10px !important;font-size:12px !important}
+
+    /* Mobile header & container responsiveness */
+    header{padding:10px 14px !important;gap:10px !important;border-bottom:1px solid var(--linelit) !important;position:relative !important;top:auto !important;z-index:20 !important}
+    header h1{font-size:16px !important}
+    .live-pill{padding:5px 9px !important;font-size:10px !important;border:1px solid var(--linelit) !important}
+    main{padding:14px 12px 100px 12px !important;min-height:auto !important;}
+
+    /* Enforce visible gaps and distinct card boundaries on mobile screens */
+    .grid { display: flex !important; flex-direction: column !important; gap: 14px !important; }
+    .card { margin-bottom: 0 !important; width: 100% !important; border: 1px solid var(--linelit) !important; }
+
+    /* Mobile Conversations / Inbox: Fixed 360px height (~4 chats visible) + Internal Scroll */
+    .conv-inbox-grid { display: flex !important; flex-direction: column !important; height: auto !important; min-height: 0 !important; overflow: hidden !important; border: 1px solid var(--linelit) !important; background: var(--panel) !important; }
+    .conv-list-box, #conv-list { max-height: 360px !important; height: 360px !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch !important; flex: none !important; }
   }
 
   @media (prefers-reduced-motion:reduce){
@@ -233,7 +319,7 @@ const GLOBAL_SCRIPT = `
   });
 </script>`;
 
-function navItem(item: Item, active: boolean): string {
+function navItem(item: ItemResuelto, active: boolean): string {
   const base =
     "display:flex;align-items:center;gap:11px;padding:9px 10px;font-size:13px;";
   const style = active
@@ -247,7 +333,7 @@ function navItem(item: Item, active: boolean): string {
 
 // Tier free: los tabs Pro se muestran bloqueados (candado + tag PRO) y llevan a
 // la página de upgrade en vez de a la vista real. Se ven, pero invitan a subir.
-function navItemLocked(item: Item): string {
+function navItemLocked(item: ItemResuelto): string {
   const base =
     "display:flex;align-items:center;gap:11px;padding:9px 10px;font-size:13px;color:var(--dim);border-left:2px solid transparent";
   return `<a href="${UPGRADE_URL}" class="navlink" style="${base}" title="Disponible en Pro">
@@ -258,24 +344,58 @@ function navItemLocked(item: Item): string {
 
 // El pack de nicho re-etiqueta el item "leads" (ej. "Leads" → "Reservaciones").
 // El id y el href NO cambian (son load-bearing); solo la etiqueta y el ícono.
-function applyNiche(item: Item, niche: NichePack | null): Item {
-  if (!niche || niche.id === "generico" || item.id !== "leads") return item;
-  return { ...item, label: niche.navLabel, icon: niche.navIcon };
+// El nicho renombra "Leads" a algo suyo ("Pacientes", "Reservas") con una CLAVE
+// del diccionario, así el nav sigue el idioma del panel como todo lo demás.
+function applyNiche(item: Item, niche: NichePack | null, t: (k: ClaveI18n) => string): ItemResuelto {
+  const label = t(item.labelKey);
+  if (!niche || niche.id === "generico" || item.id !== "leads") return { ...item, label };
+  return { ...item, label: t(niche.navLabelKey), icon: niche.navIcon };
 }
 
-function sidebar(activeTab: string, pro: boolean, niche: NichePack | null): string {
+function sidebar(
+  activeTab: string,
+  pro: boolean,
+  niche: NichePack | null,
+  t: (k: ClaveI18n) => string,
+  botName?: string,
+): string {
+  const esc = (s: string): string =>
+    s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
   const locked = (id: string) => !pro && (PRO_ONLY_TABS as readonly string[]).includes(id);
   const sections = NAV.map((sec) => {
     const hasActive = sec.items.some((i) => i.id === activeTab);
     const labelColor = hasActive ? "var(--accent)" : "var(--dim)";
     const items = sec.items
       .map((raw) => {
-        const i = applyNiche(raw, niche);
+        const i = applyNiche(raw, niche, t);
         return locked(i.id) ? navItemLocked(i) : navItem(i, i.id === activeTab);
       })
       .join("");
-    return `<div class="sb-sec" style="color:${labelColor}">${sec.label}</div>${items}`;
+    return `<div class="sb-sec" style="color:${labelColor}">${t(sec.labelKey)}</div>${items}`;
   }).join("");
+
+  const nameToDisplay = botName && botName.trim() !== "" ? botName.trim() : "HorizontesAgentOS";
+
+  function formatBrandHtml(name: string): string {
+    if (name === "HorizontesAgentOS") {
+      return `Horizontes<span style="color:var(--accent)">AgentOS</span>`;
+    }
+    const escaped = esc(name);
+    if (/\b(bot)\b/i.test(escaped)) {
+      return escaped.replace(/\b(bot)\b/gi, '<span style="color:var(--accent)">$1</span>');
+    }
+    const match = escaped.match(/^(bot)(.+)$/i) || escaped.match(/^(.+)(bot)$/i);
+    if (match) {
+      if (match[1].toLowerCase() === "bot") {
+        return `<span style="color:var(--accent)">${match[1]}</span>${match[2]}`;
+      } else {
+        return `${match[1]}<span style="color:var(--accent)">${match[2]}</span>`;
+      }
+    }
+    return escaped;
+  }
+
+  const brandHtml = formatBrandHtml(nameToDisplay);
 
   return `<aside class="sb">
     <div class="sb-brand" style="padding:20px 18px 16px;border-bottom:1px solid var(--line)">
@@ -283,9 +403,9 @@ function sidebar(activeTab: string, pro: boolean, niche: NichePack | null): stri
         <div style="width:34px;height:34px;flex:none;border:1.5px solid var(--accent);display:flex;align-items:center;justify-content:center;background:var(--accent-soft);box-shadow:3px 3px 0 var(--linelit)">
           <i data-lucide="terminal" width="18" height="18" style="color:var(--accent)"></i>
         </div>
-        <div style="line-height:1.05;min-width:0">
-          <div style="font-family:'Space Grotesk';font-weight:700;font-size:15px;letter-spacing:-.02em">TechSarb<span style="color:var(--accent)">Bot</span></div>
-          <div style="font-size:8px;letter-spacing:0;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Más que Tecnología</div>
+        <div style="line-height:1.05;overflow:hidden">
+          <div style="font-family:'Space Grotesk';font-weight:700;font-size:15px;letter-spacing:-.02em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:160px" title="${esc(nameToDisplay)}">${brandHtml}</div>
+          <div style="font-size:9.5px;letter-spacing:.22em;color:var(--dim);text-transform:uppercase">Panel · ${pro ? "Pro" : "Free"}</div>
         </div>
       </div>
     </div>
@@ -296,8 +416,8 @@ function sidebar(activeTab: string, pro: boolean, niche: NichePack | null): stri
           <i data-lucide="bot" width="16" height="16"></i>
         </div>
         <div style="line-height:1.2;overflow:hidden">
-          <div style="font-size:12px;font-weight:600;white-space:nowrap;text-overflow:ellipsis;overflow:hidden">Panel del bot</div>
-          <div style="font-size:10px;color:var(--dim)">sesión activa</div>
+          <div style="font-size:12px;font-weight:600;white-space:nowrap;text-overflow:ellipsis;overflow:hidden">${esc(nameToDisplay)}</div>
+          <div style="font-size:10px;color:var(--dim)">${t("comun.sesionActiva")}</div>
         </div>
       </div>
     </div>
@@ -319,16 +439,25 @@ function accentStyle(hex: string): string {
   return `<style>:root{--accent:${clean};--accent-2:${a2};--accent-soft:rgba(${r},${g},${b},.14)}</style>`;
 }
 
-export function layout(opts: { title: string; activeTab: string; body: string; env?: Env }): string {
+export function layout(opts: {
+  title: string;
+  activeTab: string;
+  body: string;
+  env?: Env;
+  botName?: string;
+}): string {
   // Tier: si se pasa env, el nav Pro se bloquea para free. Sin env (ej. notFound)
   // se asume Pro para no ocultar nada por accidente.
   const pro = opts.env ? isPro(opts.env) : true;
   const niche = opts.env ? getNiche(opts.env) : null;
+  // Sin env (páginas sueltas como el login) el panel cae a español latino.
+  const t = opts.env ? traductor(opts.env) : (k: ClaveI18n) => traductorNeutro(k);
+  const botName = opts.botName || opts.env?.BOT_NAME;
   const section = NAV.find((s) => s.items.some((i) => i.id === opts.activeTab)) ?? NAV[0];
-  const item = applyNiche(section.items.find((i) => i.id === opts.activeTab) ?? section.items[0], niche);
+  const item = applyNiche(section.items.find((i) => i.id === opts.activeTab) ?? section.items[0], niche, t);
 
   return `<!DOCTYPE html>
-<html lang="es">
+<html lang="${idiomaHtml(opts.env)}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -339,11 +468,11 @@ export function layout(opts: { title: string; activeTab: string; body: string; e
 </head>
 <body class="scanlines">
   <div class="shell">
-    ${sidebar(opts.activeTab, pro, niche)}
+    ${sidebar(opts.activeTab, pro, niche, t, botName)}
     <div style="display:flex;flex-direction:column;min-width:0">
       <header style="position:sticky;top:0;z-index:30;background:rgba(20,16,9,.9);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:14px 26px;display:flex;align-items:center;gap:20px">
         <div style="min-width:0">
-          <div style="font-size:10px;letter-spacing:.22em;color:var(--dim);text-transform:uppercase">${section.label} / ${item.label}</div>
+          <div style="font-size:10px;letter-spacing:.22em;color:var(--dim);text-transform:uppercase">${t(section.labelKey)} / ${item.label}</div>
           <h1 style="font-family:'Space Grotesk';font-weight:700;font-size:22px;margin:2px 0 0;letter-spacing:-.02em">${item.label}</h1>
         </div>
         <div id="proj-switcher" style="margin-left:auto"></div>
@@ -387,37 +516,43 @@ export function layout(opts: { title: string; activeTab: string; body: string; e
 // ninguna API key configurada (ni del sistema ni BYO). Sin esto, la vista decía
 // "Analizar ahora" y la acción fallaba en silencio. Dos caminos: poner la key
 // manual (Config → Modelo de IA) o un prompt para que Claude Code la configure.
-// Devuelve el BODY; la vista lo envuelve en layout().
-export function renderNeedsAiKey(page: string): string {
+// Devuelve el BODY; la vista lo envuelve en layout(). `page` llega YA traducido
+// desde la vista (ej. tr("nav.mejoras")); aquí solo se pinta.
+export function renderNeedsAiKey(page: string, tr: Traductor): string {
   const esc = (s: string): string =>
     s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
-  const prompt =
-    "Ayúdame a poner una API key de IA en mi bot de Forja para que funcionen Insights, Mejoras y los análisis. " +
-    "Recomiéndame la opción más simple y barata (ej. Anthropic o Google), guíame a sacar la key, y configúrala: " +
-    'como secret del Worker (ANTHROPIC_API_KEY / OPENAI_API_KEY / XAI_API_KEY / GOOGLE_API_KEY con "wrangler secret put"), ' +
-    "o guárdala como mi API key en el panel (Configuración → Modelo de IA). Confírmame cuando el bot ya pueda analizar.";
+  const prompt = tr("needsAiKey.prompt");
+  // Los textos traducidos traen huecos ({page}, {ruta}, {ejemplo}) donde va HTML:
+  // se escapa la frase primero y luego se inyecta el marcado, nunca al revés.
+  const descripcion = esc(tr("needsAiKey.descripcion")).replace(
+    "{page}",
+    `<b class="text-cream">${esc(page)}</b>`,
+  );
+  const opcion1Texto = esc(tr("needsAiKey.opcion1Texto"))
+    .replace("{ruta}", `<b class="text-muted">${esc(tr("needsAiKey.rutaConfig"))}</b>`)
+    .replace("{ejemplo}", `<span class="font-mono">sk-ant-…</span>`);
   return `
     <div style="max-width:600px;margin:5vh auto 0">
       <div style="text-align:center">
         <div style="width:52px;height:52px;margin:0 auto 14px;border:1px solid var(--linelit);background:var(--accent-soft);display:grid;place-items:center">
           <i data-lucide="sparkles" width="24" height="24" style="color:var(--accent)"></i>
         </div>
-        <h2 class="font-display text-cream" style="font-size:18px;font-weight:700;margin:0">Este panel necesita una llave de IA</h2>
+        <h2 class="font-display text-cream" style="font-size:18px;font-weight:700;margin:0">${esc(tr("needsAiKey.titulo"))}</h2>
         <p class="text-muted" style="font-size:13px;line-height:1.6;margin:8px 0 0">
-          <b class="text-cream">${esc(page)}</b> usa IA para analizar tus conversaciones, pero aún no hay una API key configurada — ni una tuya ni la del sistema.
+          ${descripcion}
         </p>
       </div>
       <div style="border:1px solid var(--line);background:var(--panel);padding:16px;margin-top:22px">
-        <div class="font-display text-cream" style="font-weight:600;font-size:13px">Opción 1 · Pon tu propia API key</div>
-        <p class="text-dim" style="font-size:12px;line-height:1.55;margin:6px 0 12px">Pégala en <b class="text-muted">Configuración → Modelo de IA</b>. Sirve Anthropic (<span class="font-mono">sk-ant-…</span>), OpenAI, xAI o Google — el consumo se cobra a tu cuenta.</p>
-        <a href="/admin/config" style="display:inline-flex;align-items:center;gap:7px;background:var(--accent);color:#20140a;border:none;padding:9px 16px;font-size:12.5px;font-weight:700;text-decoration:none">Ir a Configuración →</a>
+        <div class="font-display text-cream" style="font-weight:600;font-size:13px">${esc(tr("needsAiKey.opcion1Titulo"))}</div>
+        <p class="text-dim" style="font-size:12px;line-height:1.55;margin:6px 0 12px">${opcion1Texto}</p>
+        <a href="/admin/config" style="display:inline-flex;align-items:center;gap:7px;background:var(--accent);color:#20140a;border:none;padding:9px 16px;font-size:12.5px;font-weight:700;text-decoration:none">${esc(tr("needsAiKey.irAConfig"))}</a>
       </div>
       <div style="border:1px solid var(--line);background:var(--panel);padding:16px;margin-top:12px">
-        <div class="font-display text-cream" style="font-weight:600;font-size:13px">Opción 2 · Que Claude Code te la configure</div>
-        <p class="text-dim" style="font-size:12px;line-height:1.55;margin:6px 0 10px">Copia este prompt y pégaselo a tu agente en la carpeta de tu bot:</p>
+        <div class="font-display text-cream" style="font-weight:600;font-size:13px">${esc(tr("needsAiKey.opcion2Titulo"))}</div>
+        <p class="text-dim" style="font-size:12px;line-height:1.55;margin:6px 0 10px">${esc(tr("needsAiKey.opcion2Texto"))}</p>
         <div id="aikey-prompt" style="border:1px solid var(--line);background:var(--bg);padding:11px 13px;font-size:11.5px;line-height:1.5;color:var(--cream);font-family:'JetBrains Mono',monospace">${esc(prompt)}</div>
-        <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('aikey-prompt').innerText);this.innerHTML='&#10003; Copiado'"
-          style="margin-top:10px;background:var(--accent-soft);border:1px solid var(--linelit);color:var(--accent-2);padding:8px 14px;font-size:11px;font-family:'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;cursor:pointer">&gt;_ Copiar prompt</button>
+        <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('aikey-prompt').innerText);this.innerHTML='&#10003; ${esc(tr("needsAiKey.copiado"))}'"
+          style="margin-top:10px;background:var(--accent-soft);border:1px solid var(--linelit);color:var(--accent-2);padding:8px 14px;font-size:11px;font-family:'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;cursor:pointer">&gt;_ ${esc(tr("needsAiKey.copiarPrompt"))}</button>
       </div>
     </div>`;
 }
@@ -426,91 +561,126 @@ export function renderNeedsAiKey(page: string): string {
 // necesite configuración. El dueño copia el prompt y se lo pega a su agente en
 // la carpeta del bot para que se lo configure. El botón lee su <div> hermano
 // anterior (sin id → soporta varios en la misma página) y copia el texto.
-export function renderConfigPrompt(prompt: string, intro?: string): string {
+export function renderConfigPrompt(prompt: string, intro: string | undefined, tr: Traductor): string {
   const esc = (s: string): string =>
     s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
   return `
     <div style="border:1px solid var(--line);background:var(--panel);padding:14px 16px">
-      <div class="text-cream" style="font-size:12.5px;font-weight:600">🤖 Que Claude Code lo configure</div>
+      <div class="text-cream" style="font-size:12.5px;font-weight:600">${esc(tr("prompt.titulo"))}</div>
       ${intro ? `<p class="text-dim" style="font-size:11.5px;line-height:1.5;margin:5px 0 9px">${esc(intro)}</p>` : `<div style="height:9px"></div>`}
       <div style="border:1px solid var(--line);background:var(--bg);padding:10px 12px;font-size:11.5px;line-height:1.5;color:var(--cream);font-family:'JetBrains Mono',monospace;white-space:pre-wrap">${esc(prompt)}</div>
-      <button type="button" onclick="navigator.clipboard.writeText(this.previousElementSibling.innerText);this.innerHTML='&#10003; Copiado'"
-        style="margin-top:9px;background:var(--accent-soft);border:1px solid var(--linelit);color:var(--accent-2);padding:7px 13px;font-size:11px;font-family:'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;cursor:pointer">&gt;_ Copiar prompt</button>
+      <button type="button" onclick="navigator.clipboard.writeText(this.previousElementSibling.innerText);this.innerHTML=this.dataset.ok" data-ok="${esc(tr("prompt.copiado"))}"
+        style="margin-top:9px;background:var(--accent-soft);border:1px solid var(--linelit);color:var(--accent-2);padding:7px 13px;font-size:11px;font-family:'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;cursor:pointer">${esc(tr("prompt.copiar"))}</button>
     </div>`;
 }
 
 // Showcase completo: no se puede antojar lo que no se ve, así que aquí se listan
 // los 12 superpoderes (el valor real de Forja+, normalmente solo visibles en Pro)
 // más los 5 paneles de análisis — todo lo que un free jamás llega a ver.
+//
+// Las tarjetas guardan CLAVES, no textos: el nombre y la descripción se resuelven
+// con el traductor de esta petición (upgrade.* en src/admin/i18n.ts). Los íconos
+// lucide y las llaves de `FEATURE_FOCUS` (las que manda el gate de routes.ts) son
+// identificadores internos y NO se traducen.
 export function renderUpgrade(env: Env, feature?: string): string {
+  const t = traductor(env);
   const esc = (s: string): string =>
     s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
 
-  const SUPERPODERES: Array<[string, string, string]> = [
-    ["shield-check", "Blindaje anti-invento", "Verifica cada respuesta contra tu info antes de enviarla — si no está seguro, dice “déjame confirmarlo” en vez de inventar."],
-    ["siren", "Vigilante", "Te avisa al celular cuando un cliente se enoja o una venta está en riesgo."],
-    ["target", "Cazador de ventas", "Le escribe solo al cliente que preguntó y se enfrió (3–20h), en tu tono, y te avisa cuando re-engancha una venta caliente."],
-    ["phone-forwarded", "Handoff que atina", "Cuando alguien necesita un humano, te lo pasa por WhatsApp con todo el contexto."],
-    ["eye", "Oído y vista", "Entiende notas de voz y LEE imágenes (comprobantes, productos) para responder mejor."],
-    ["mic", "Voz de marca", "Ajusta el tono del bot a tu marca — cálido, formal o divertido."],
-    ["calendar-check", "Reporte diario", "Cada mañana te manda un resumen: leads, conversaciones y ventas del día."],
-    ["languages", "Multi-idioma", "Responde en el idioma del cliente (español, inglés, portugués) automáticamente."],
-    ["smile", "Encuestas de satisfacción", "Tras resolver, pide una calificación y te alerta si sale baja."],
-    ["flame", "Reactivación de leads fríos", "Re-engancha a los leads que se enfriaron hace días, sin que muevas un dedo."],
-    ["star", "Reseñas", "Le pide reseña a los clientes contentos con tu link — más prueba social sola."],
-    ["credit-card", "Cobros por WhatsApp", "Manda links de pago (Stripe) por el mismo chat y cierra la venta ahí."],
+  // [ícono lucide, clave del nombre, clave de la descripción]
+  type Tarjeta = [string, ClaveI18n, ClaveI18n];
+
+  const SUPERPODERES: Tarjeta[] = [
+    ["shield-check", "upgrade.poderBlindaje", "upgrade.poderBlindajeDesc"],
+    ["siren", "upgrade.poderVigilante", "upgrade.poderVigilanteDesc"],
+    ["target", "upgrade.poderCazador", "upgrade.poderCazadorDesc"],
+    ["phone-forwarded", "upgrade.poderHandoff", "upgrade.poderHandoffDesc"],
+    ["eye", "upgrade.poderOidoVista", "upgrade.poderOidoVistaDesc"],
+    ["mic", "upgrade.poderVozMarca", "upgrade.poderVozMarcaDesc"],
+    ["calendar-check", "upgrade.poderReporteDiario", "upgrade.poderReporteDiarioDesc"],
+    ["languages", "upgrade.poderMultiIdioma", "upgrade.poderMultiIdiomaDesc"],
+    ["smile", "upgrade.poderEncuestas", "upgrade.poderEncuestasDesc"],
+    ["flame", "upgrade.poderReactivacion", "upgrade.poderReactivacionDesc"],
+    ["star", "upgrade.poderResenas", "upgrade.poderResenasDesc"],
+    ["credit-card", "upgrade.poderCobros", "upgrade.poderCobrosDesc"],
   ];
 
-  const ANALISIS: Array<[string, string, string]> = [
-    ["scan-eye", "Analista IA / Insights", "Resumen de cada conversación: qué querían, objeciones y oportunidad de venta."],
-    ["bar-chart-3", "Estadísticas", "Volumen, retención y desempeño del bot en el tiempo."],
-    ["receipt", "Costos", "Cuánto gasta el bot en IA, con tope de presupuesto mensual."],
-    ["sparkles", "Mejoras", "Detecta huecos en su conocimiento y se mejora solo."],
-    ["megaphone", "Campañas", "Difusiones y seguimientos por WhatsApp a tus segmentos."],
+  const ANALISIS: Tarjeta[] = [
+    ["scan-eye", "upgrade.panelInsights", "upgrade.panelInsightsDesc"],
+    ["bar-chart-3", "upgrade.panelStats", "upgrade.panelStatsDesc"],
+    ["receipt", "upgrade.panelCostos", "upgrade.panelCostosDesc"],
+    ["sparkles", "upgrade.panelMejoras", "upgrade.panelMejorasDesc"],
+    ["megaphone", "upgrade.panelCampanas", "upgrade.panelCampanasDesc"],
   ];
 
   // Mapea el `feature` que llega desde el gate (ej. "Cobros", "Insights") a un
   // ícono + descripción enfocada para el bloque "Estás viendo".
-  const FEATURE_FOCUS: Record<string, [string, string]> = {
-    Cobros: ["credit-card", "Manda links de pago (Stripe) por el mismo chat de WhatsApp y cierra la venta ahí — sin que el cliente salga de la conversación."],
-    Insights: ["scan-eye", "Resumen de cada conversación: qué querían, objeciones y oportunidad de venta."],
-    Estadísticas: ["bar-chart-3", "Volumen, retención y desempeño de tu bot en el tiempo."],
-    Costos: ["receipt", "Cuánto gasta tu bot en IA, con tope de presupuesto mensual."],
-    Mejoras: ["sparkles", "El bot detecta huecos en su conocimiento y se mejora solo."],
-    Campañas: ["megaphone", "Manda difusiones y seguimientos por WhatsApp a tus segmentos."],
+  const FEATURE_FOCUS: Record<string, [string, ClaveI18n]> = {
+    Cobros: ["credit-card", "upgrade.focoCobros"],
+    Insights: ["scan-eye", "upgrade.panelInsightsDesc"],
+    Estadísticas: ["bar-chart-3", "upgrade.panelStatsDesc"],
+    Costos: ["receipt", "upgrade.panelCostosDesc"],
+    Mejoras: ["sparkles", "upgrade.panelMejorasDesc"],
+    Campañas: ["megaphone", "upgrade.panelCampanasDesc"],
   };
 
-  const powerCard = ([icon, title, desc]: [string, string, string]): string => `
+  // El nombre que se PINTA de la sección bloqueada. El `feature` del gate es un
+  // identificador en español; aquí se cambia por la etiqueta del nav, que ya
+  // está traducida. Si llega uno desconocido, se pinta tal cual (nunca vacío).
+  const FEATURE_LABEL: Record<string, ClaveI18n> = {
+    Cobros: "nav.cobros",
+    Insights: "nav.insights",
+    Estadísticas: "nav.stats",
+    Costos: "nav.costs",
+    Mejoras: "nav.mejoras",
+    Campañas: "nav.campanas",
+    Plantillas: "nav.plantillas",
+    Reseñas: "nav.reviews",
+    Reportes: "upgrade.featReportes",
+  };
+
+  const powerCard = ([icon, tituloKey, descKey]: Tarjeta): string => `
     <div class="cfgcard" style="display:flex;gap:12px;padding:15px;border:1px solid var(--line);background:var(--panel)">
       <div style="width:32px;height:32px;flex:none;border:1px solid var(--linelit);background:var(--accent-soft);display:flex;align-items:center;justify-content:center">
         <i data-lucide="${icon}" width="16" height="16" style="color:var(--accent)"></i>
       </div>
       <div>
-        <div style="font-family:'Space Grotesk';font-weight:600;font-size:13.5px;margin-bottom:3px">${title}</div>
-        <div style="font-size:12px;color:var(--muted);line-height:1.5">${desc}</div>
+        <div style="font-family:'Space Grotesk';font-weight:600;font-size:13.5px;margin-bottom:3px">${esc(t(tituloKey))}</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.5">${esc(t(descKey))}</div>
       </div>
     </div>`;
 
   const superpoderesHtml = SUPERPODERES.map(powerCard).join("");
   const analisisHtml = ANALISIS.map(powerCard).join("");
 
+  // La frase trae un hueco ({forja}) donde va el nombre de la marca resaltado:
+  // se escapa el texto primero y luego se inyecta el marcado, nunca al revés.
+  const intro = esc(t("upgrade.intro")).replace(
+    "{forja}",
+    `<b style="color:var(--cream)">Forja+</b>`,
+  );
+
   const focus = feature ? FEATURE_FOCUS[feature] : undefined;
+  const featureNombre = feature
+    ? esc(FEATURE_LABEL[feature] ? t(FEATURE_LABEL[feature]) : feature)
+    : "";
+  const estasViendo = esc(t("upgrade.estasViendo"));
   const featureBlock =
     feature && focus
       ? `<div style="display:flex;gap:12px;align-items:flex-start;border:1px solid var(--accent);background:var(--accent-soft);padding:14px 16px;margin-bottom:24px">
           <i data-lucide="${focus[0]}" width="19" height="19" style="color:var(--accent);flex:none;margin-top:2px"></i>
           <div>
-            <div style="font-size:10px;letter-spacing:.14em;color:var(--accent2);text-transform:uppercase;margin-bottom:3px">Estás viendo</div>
-            <div style="font-family:'Space Grotesk';font-weight:600;font-size:15px;margin-bottom:3px">${esc(feature)}</div>
-            <div style="font-size:12.5px;color:var(--muted);line-height:1.5">${focus[1]}</div>
+            <div style="font-size:10px;letter-spacing:.14em;color:var(--accent2);text-transform:uppercase;margin-bottom:3px">${estasViendo}</div>
+            <div style="font-family:'Space Grotesk';font-weight:600;font-size:15px;margin-bottom:3px">${featureNombre}</div>
+            <div style="font-size:12.5px;color:var(--muted);line-height:1.5">${esc(t(focus[1]))}</div>
           </div>
         </div>`
       : feature
         ? `<div style="display:flex;gap:12px;align-items:flex-start;border:1px solid var(--accent);background:var(--accent-soft);padding:14px 16px;margin-bottom:24px">
             <i data-lucide="lock" width="19" height="19" style="color:var(--accent);flex:none;margin-top:2px"></i>
             <div>
-              <div style="font-size:10px;letter-spacing:.14em;color:var(--accent2);text-transform:uppercase;margin-bottom:3px">Estás viendo</div>
-              <div style="font-family:'Space Grotesk';font-weight:600;font-size:15px">${esc(feature)}</div>
+              <div style="font-size:10px;letter-spacing:.14em;color:var(--accent2);text-transform:uppercase;margin-bottom:3px">${estasViendo}</div>
+              <div style="font-family:'Space Grotesk';font-weight:600;font-size:15px">${featureNombre}</div>
             </div>
           </div>`
         : "";
@@ -522,28 +692,27 @@ export function renderUpgrade(env: Env, feature?: string): string {
           <i data-lucide="sparkles" width="13" height="13"></i> Forja+
         </div>
         <h2 style="font-family:'Space Grotesk';font-weight:700;font-size:25px;letter-spacing:-.02em;margin:14px 0 8px">
-          Los 12 superpoderes de Forja+
+          ${esc(t("upgrade.titulo"))}
         </h2>
         <p style="font-size:13.5px;color:var(--muted);line-height:1.6;margin:0 0 22px;max-width:640px">
-          Tu bot Starter ya atiende y captura leads. <b style="color:var(--cream)">Forja+</b> lo vuelve un
-          vendedor que cobra, da seguimiento y se cuida solo.
+          ${intro}
         </p>
 
         ${featureBlock}
 
-        <div style="font-size:10px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase;margin-bottom:12px">Los 12 superpoderes</div>
+        <div style="font-size:10px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase;margin-bottom:12px">${esc(t("upgrade.seccionPoderes"))}</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-bottom:28px">${superpoderesHtml}</div>
 
-        <div style="font-size:10px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase;margin-bottom:12px">Panel de análisis</div>
+        <div style="font-size:10px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase;margin-bottom:12px">${esc(t("upgrade.seccionAnalisis"))}</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin-bottom:26px">${analisisHtml}</div>
 
         <div style="border-top:1px solid var(--line);padding-top:22px">
           <a href="https://forjabots.com/membresia.html" target="_blank" rel="noopener" class="bigbtn"
             style="display:inline-flex;align-items:center;gap:8px;background:var(--accent);border:1px solid var(--accent);color:#1a1206;box-shadow:4px 4px 0 var(--linelit);padding:12px 20px;font-family:'Space Grotesk';font-weight:700;font-size:14px">
-            <i data-lucide="arrow-up-right" width="17" height="17"></i> Subir a Pro con la comunidad
+            <i data-lucide="arrow-up-right" width="17" height="17"></i> ${esc(t("upgrade.cta"))}
           </a>
           <p style="font-size:11.5px;color:var(--dim);margin:10px 0 0">
-            Todo lo de arriba, corriendo en todos tus bots, sin configurar nada.
+            ${esc(t("upgrade.ctaNota"))}
           </p>
         </div>
       </div>

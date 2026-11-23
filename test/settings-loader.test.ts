@@ -218,3 +218,22 @@ describe("resolveAgentConfig — learned lessons (flywheel)", () => {
     expect(cfg.systemPrompt).not.toContain("<lecciones_aprendidas>");
   });
 });
+
+describe("boost mode", () => {
+  it("con boost_mode=on, la persona :boost manda sobre canal y global", async () => {
+    await repo.set("boost_mode", "on");
+    await repo.set("system_prompt_override:boost", "PERSONA BOOST");
+    await repo.set("system_prompt_override:twilio", "PERSONA WHATSAPP");
+    await repo.set(SETTING_KEYS.systemPromptOverride, "PERSONA GLOBAL");
+    const cfg = await resolveAgentConfig(env, TOOLS, "twilio");
+    expect(cfg.systemPrompt).toContain("PERSONA BOOST");
+  });
+  it("con boost_mode=off, cada canal usa su override normal", async () => {
+    await repo.set("boost_mode", "off");
+    await repo.set("system_prompt_override:boost", "PERSONA BOOST");
+    await repo.set("system_prompt_override:twilio", "PERSONA WHATSAPP");
+    const cfg = await resolveAgentConfig(env, TOOLS, "twilio");
+    expect(cfg.systemPrompt).toContain("PERSONA WHATSAPP");
+    expect(cfg.systemPrompt).not.toContain("PERSONA BOOST");
+  });
+});

@@ -1,4 +1,5 @@
 import { Agent } from "agents";
+import { applyLanguage } from "./idioma";
 import { streamText } from "ai";
 import type { SystemModelMessage } from "ai";
 import type { Env } from "./env";
@@ -34,6 +35,8 @@ export interface SupportAgentState {
   toolCallsInLast2Turns: number;
   lastSearchKbScore: number;
   imageRetryCount: number;
+  /** true = el bot envió "¿El encargado se comunicó contigo?" y espera respuesta Sí/No del cliente */
+  pendingHandoffFollowup: boolean;
 }
 
 export interface AgentIncomingPayload {
@@ -57,6 +60,7 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     toolCallsInLast2Turns: 0,
     lastSearchKbScore: 1,
     imageRetryCount: 0,
+    pendingHandoffFollowup: false,
   };
 
   /**
@@ -69,6 +73,7 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     // Pro, Blindaje) se prenda/apague en el chat también. Cache 30s por isolate.
     const { applyTier } = await import("./tier");
     await applyTier(this.env);
+    await applyLanguage(this.env);
 
     const db = new Db(this.env.DB);
     const convs = new ConversationsRepo(db);
@@ -84,12 +89,17 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
       conversationId: conv.id,
     });
 
-    // Owner intervened → pause the bot, do NOT process this as user input
-    if (payload.isOwnerMessage) {
-      const pausedUntil = Date.now() + 60 * 60 * 1000;
-      await convs.setPausedUntil(conv.id, pausedUntil);
-      return { acknowledged: true };
-    }
+    // NOTA: antes, un mensaje del dueño (isOwnerMessage) auto-pausaba la
+    // conversación 60 min. Pero ese flag SOLO lo pone el canal de Telegram, y
+    // solo cuando el remitente es el propio dueño (channelUserId ==
+    // OWNER_TELEGRAM_CHAT_ID). En Telegram 1-a-1 el dueño no puede escribir en
+    // el hilo de un cliente, así que ese flag nunca es una intervención real:
+    // siempre es el dueño PROBANDO su bot como si fuera cliente. Auto-pausar ahí
+    // creaba un ciclo — reanudar → probar → re-pausa (reportado 30-jul-2026).
+    //
+    // La pausa por intervención real se hace desde el panel (inbox → responder /
+    // Pausar), que sí respeta takeover_minutes. Aquí el mensaje del dueño sigue
+    // su curso normal para que el bot le responda y pueda probarlo.
 
     // If paused, ignore (bot stays silent)
     if (await convs.isPaused(conv.id)) {
@@ -221,6 +231,7 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     // que el Blindaje (Pro) y el gating de la respuesta usen el valor real.
     const { applyTier } = await import("./tier");
     await applyTier(this.env);
+    await applyLanguage(this.env);
 
     const buffered = [...this.state.pendingMessages];
     this.setState({ ...this.state, pendingMessages: [] });
@@ -241,6 +252,35 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     // Persist user message
     await msgs.append(convId, "user", combined);
     await convs.touchLastMessage(convId);
+
+    // ── Interceptor follow-up post-handoff ────────────────────────────────────
+    // Si el bot envió "¿El encargado se comunicó contigo?" y este es el siguiente
+    // mensaje del cliente, lo manejamos aquí sin pasar al LLM.
+    const isPendingFollowup =
+      this.state.pendingHandoffFollowup ||
+      Boolean(await this.ctx.storage.get<boolean>("pendingHandoffFollowup"));
+
+    if (isPendingFollowup) {
+      await this.ctx.storage.delete("pendingHandoffFollowup");
+      this.setState({ ...this.state, pendingHandoffFollowup: false });
+      try {
+        const { handleHandoffResponse } = await import("./followup/handoffCheck");
+        const conv = await convs.getById(convId);
+        await handleHandoffResponse(
+          this.env,
+          {
+            conversationId: convId,
+            channel: this.state.channel || conv?.channel || "whatsapp",
+            channelUserId: this.state.channelUserId || conv?.channel_user_id || "",
+            displayName: conv?.display_name ?? null,
+          },
+          combined,
+        );
+        return; // Interceptado exitosamente: no pasa al LLM ni repite el bucle
+      } catch (e) {
+        console.error("[processBuffer] handoffCheck failed:", e);
+      }
+    }
 
     // Load history (last 20)
     const history = await msgs.lastN(convId, 20);
@@ -542,9 +582,41 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
       }
     }
 
-    // Forzar texto exacto en handoff (el LLM suele parafrasear).
-    if (toolCallsMade.some((tc) => tc.toolName === "handoffHuman")) {
-      assistantText = "Ya he notificado al encargado. Te atenderá en breve. Si no logra comunicarse contigo, no dudes en decirlo.";
+    // Forzar texto exacto en handoff + disparo determinístico.
+    // Si el LLM llamó handoffHuman O el mensaje del cliente pide humano/admin/encargado:
+    const isHandoffRequested =
+      toolCallsMade.some((tc) => tc.toolName === "handoffHuman") ||
+      /\b(humano|encargado|admin|administrador|persona real|asesor|intervenci[oó]n)\b/i.test(combined);
+
+    if (isHandoffRequested) {
+      // Si el LLM no llegó a ejecutar la tool handoffHuman, la ejecutamos explícitamente
+      // para garantizar que se cree el ticket y se envíe la alerta a Telegram.
+      if (!toolCallsMade.some((tc) => tc.toolName === "handoffHuman")) {
+        try {
+          const { createHandoffTicket } = await import("./tools/handoffHuman");
+          await createHandoffTicket(this.env, {
+            conversationId: convId,
+            reason: "Solicita hablar con un humano",
+            summary: "El cliente quiere comunicarse con el admin",
+            category: "other",
+          });
+        } catch (e) {
+          console.error("[SupportAgent] explicit handoff ticket error:", e);
+        }
+      }
+
+      assistantText =
+        "Ya he notificado al encargado. Te atenderá en breve. Si no logra comunicarse contigo, no dudes en decirlo.";
+      try {
+        await this.schedule(60, "handoffFollowup", {
+          conversationId: convId,
+          channel: this.state.channel,
+          channelUserId: this.state.channelUserId,
+        });
+        console.log("[SupportAgent] handoff follow-up programado en 60s");
+      } catch (e) {
+        console.error("[SupportAgent] error al programar handoff follow-up:", e);
+      }
     }
 
     // ── Blindaje anti-invento (Pro): verificación pre-envío ──────────────────
@@ -613,5 +685,46 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
         { input: inputTokens, cached: cachedTokens, output: outputTokens },
       ).toFixed(5)}`,
     );
+  }
+
+  /**
+   * Callback nombrado del scheduler del DO: se dispara 15 segundos después de
+   * que el LLM llamó handoffHuman. Pregunta al cliente si el encargado ya lo
+   * contactó. El campo pendingHandoffFollowup activa el interceptor del
+   * siguiente mensaje en processBuffer().
+   *
+   * NOTA: El SDK pasa el payload YA parseado (objeto), no un string.
+   */
+  async handoffFollowup(payload: {
+    conversationId?: string;
+    channel?: string;
+    channelUserId?: string;
+  }): Promise<void> {
+    try {
+      // El SDK pasa el payload como objeto ya parseado (no string).
+      const convId = payload?.conversationId ?? this.state.conversationId;
+      const channel = payload?.channel || this.state.channel;
+      const channelUserId = payload?.channelUserId || this.state.channelUserId;
+
+      if (!convId || !channel || !channelUserId) {
+        console.warn("[SupportAgent.handoffFollowup] missing info", { convId, channel, channelUserId });
+        return;
+      }
+
+      console.log(`[SupportAgent.handoffFollowup] enviando follow-up a conv=${convId}`);
+
+      const { sendHandoffFollowup } = await import("./followup/handoffCheck");
+      await sendHandoffFollowup(this.env, {
+        conversationId: convId,
+        channel: channel,
+        channelUserId: channelUserId,
+      });
+      // Armar el interceptor persistentemente en storage del DO y en estado en memoria
+      await this.ctx.storage.put("pendingHandoffFollowup", true);
+      this.setState({ ...this.state, pendingHandoffFollowup: true });
+      console.log("[SupportAgent.handoffFollowup] follow-up enviado, interceptor armado en storage");
+    } catch (e) {
+      console.error("[SupportAgent.handoffFollowup] failed:", e);
+    }
   }
 }

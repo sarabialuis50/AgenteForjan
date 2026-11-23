@@ -47,21 +47,24 @@ export interface LlmOverrides {
 }
 
 /** Models offered in the dashboard picker. */
-export const CURATED_MODELS: { id: string; label: string; provider: LlmProvider }[] = [
-  { id: "claude-haiku-4-5-20251001", label: "Claude Haiku 4.5 · rápido y barato", provider: "anthropic" },
-  { id: "claude-sonnet-4-5-20250929", label: "Claude Sonnet 4.5 · equilibrado", provider: "anthropic" },
-  { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6 · el mejor equilibrio", provider: "anthropic" },
-  { id: "claude-opus-4-6", label: "Claude Opus 4.6 · máxima inteligencia", provider: "anthropic" },
-  { id: "gpt-4o-mini", label: "GPT-4o mini · rápido y barato", provider: "openai" },
-  { id: "gpt-4o", label: "GPT-4o · equilibrado", provider: "openai" },
-  { id: "gpt-4.1-mini", label: "GPT-4.1 mini · rápido", provider: "openai" },
-  { id: "gpt-4.1", label: "GPT-4.1 · más capaz", provider: "openai" },
-  { id: "grok-4-fast-non-reasoning", label: "Grok 4 Fast · rápido y barato", provider: "xai" },
-  { id: "grok-3-mini", label: "Grok 3 mini · económico", provider: "xai" },
-  { id: "grok-4", label: "Grok 4 · más capaz", provider: "xai" },
-  { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite · el más rápido y barato", provider: "google" },
-  { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash · equilibrado y económico", provider: "google" },
-  { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro · máxima inteligencia", provider: "google" },
+// El nombre del modelo NUNCA se traduce; el descriptor sí. Por eso van
+// separados: `label` mezclaba ambos y no se podía localizar sin romper el
+// nombre del producto.
+export const CURATED_MODELS: { id: string; nombre: string; desc: string; provider: LlmProvider }[] = [
+  { id: "claude-haiku-4-5-20251001", nombre: "Claude Haiku 4.5", desc: "modeloDesc.rapidoBarato", provider: "anthropic" },
+  { id: "claude-sonnet-4-5-20250929", nombre: "Claude Sonnet 4.5", desc: "modeloDesc.equilibrado", provider: "anthropic" },
+  { id: "claude-sonnet-4-6", nombre: "Claude Sonnet 4.6", desc: "modeloDesc.mejorEquilibrio", provider: "anthropic" },
+  { id: "claude-opus-4-6", nombre: "Claude Opus 4.6", desc: "modeloDesc.maxInteligencia", provider: "anthropic" },
+  { id: "gpt-4o-mini", nombre: "GPT-4o mini", desc: "modeloDesc.rapidoBarato", provider: "openai" },
+  { id: "gpt-4o", nombre: "GPT-4o", desc: "modeloDesc.equilibrado", provider: "openai" },
+  { id: "gpt-4.1-mini", nombre: "GPT-4.1 mini", desc: "modeloDesc.rapido", provider: "openai" },
+  { id: "gpt-4.1", nombre: "GPT-4.1", desc: "modeloDesc.masCapaz", provider: "openai" },
+  { id: "grok-4-fast-non-reasoning", nombre: "Grok 4 Fast", desc: "modeloDesc.rapidoBarato", provider: "xai" },
+  { id: "grok-3-mini", nombre: "Grok 3 mini", desc: "modeloDesc.economico", provider: "xai" },
+  { id: "grok-4", nombre: "Grok 4", desc: "modeloDesc.masCapaz", provider: "xai" },
+  { id: "gemini-2.5-flash-lite", nombre: "Gemini 2.5 Flash-Lite", desc: "modeloDesc.masRapidoBarato", provider: "google" },
+  { id: "gemini-2.5-flash", nombre: "Gemini 2.5 Flash", desc: "modeloDesc.equilibradoEconomico", provider: "google" },
+  { id: "gemini-2.5-pro", nombre: "Gemini 2.5 Pro", desc: "modeloDesc.maxInteligencia", provider: "google" },
 ];
 
 /**

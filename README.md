@@ -167,18 +167,6 @@ Tu configuración y tu base de conocimiento se conservan: solo se actualiza el m
 
 ---
 
-## Seguridad durante el desarrollo (Windows)
-
-Se han detectado vulnerabilidades en dependencias de desarrollo relacionadas con Vite que pueden afectar al servidor de desarrollo en Windows. Estas fallas suelen ser de alcance local (dev) y no afectan al código desplegado en Cloudflare Workers, pero conviene aplicar mitigaciones mientras se espera un parche:
-
-- No exponer el servidor de desarrollo a redes públicas. Ejecuta el dev server solo en localhost (usa 127.0.0.1 en lugar de 0.0.0.0).
-- Configura explícitamente el host en tus comandos de desarrollo o variables de entorno (ej.: VITE_HOST=127.0.0.1 o la opción correspondiente en wrangler/vite).
-- No correr el dev server en entornos compartidos o accesibles públicamente; utiliza firewalls para bloquear accesos externos al puerto del dev server.
-- Mantén las dependencias actualizadas y revisa periodicamente las auditorías: `pnpm audit` y `pnpm up vite@latest` cuando haya parches.
-- Añadir un issue/PR de seguimiento en este repositorio para actualizar vite cuando se publique la versión parcheada.
-
----
-
 ## Licencia
 
 Uso exclusivo de los miembros de **Horizontes IA**. No está permitido redistribuir,

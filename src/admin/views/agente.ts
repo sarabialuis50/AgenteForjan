@@ -1,4 +1,4 @@
-// Tab "Mi Agente" — la radiografía del chatbot, estilo canvas de n8n.
+// Tab esc(tr("agente.tituloPagina")) — la radiografía del chatbot, estilo canvas de n8n.
 //
 // Server-rendered: nodos posicionados en absoluto + conectores SVG, con DATOS
 // REALES (canales desde D1, config efectiva, contadores de tools desde
@@ -7,6 +7,7 @@
 // carga su panel de configuración vía HTMX; el canvas se refresca solo cada
 // 15 s para que el "pulso" de actividad esté vivo.
 import type { Env } from "../../env";
+import { traductor, type Traductor } from "../i18n";
 import { Db } from "../../db/client";
 import { SettingsRepo, SETTING_KEYS } from "../../db/settings";
 import { resolveAgentConfig, type AgentConfig } from "../../settings-loader";
@@ -22,10 +23,10 @@ function esc(s: string): string {
   );
 }
 
-function ago(ms: number | null | undefined): string {
-  if (!ms) return "nunca";
+function ago(ms: number | null | undefined, tr: Traductor): string {
+  if (!ms) return esc(tr("agente.tiempoNunca"));
   const min = Math.floor((Date.now() - ms) / 60_000);
-  if (min < 1) return "ahora";
+  if (min < 1) return esc(tr("agente.tiempoAhora"));
   if (min < 60) return `hace ${min} min`;
   const h = Math.floor(min / 60);
   if (h < 24) return `hace ${h} h`;
@@ -46,138 +47,140 @@ interface ToolMeta {
   critical?: boolean;
 }
 
-const TOOL_META: Record<string, ToolMeta> = {
-  searchKb: {
-    label: "Buscar conocimiento",
-    desc: "Busca en la base de conocimiento del negocio antes de responder. Es la fuente de verdad del bot.",
-    icon: "book-open",
-    critical: true,
-  },
-  handoffHuman: {
-    label: "Pasar a humano",
-    desc: "Escala la conversación a una persona: crea un ticket y te avisa por Telegram/WhatsApp.",
-    icon: "user-round",
-    critical: true,
-  },
-  pauseBot: {
-    label: "Pausar bot",
-    desc: "Silencia al bot en una conversación específica (por ejemplo cuando el cliente pide hablar contigo).",
-    icon: "pause",
-  },
-  snoozeUser: {
-    label: "Descansar usuario",
-    desc: "Guardrail de abuso: manda a cooldown (default 1h) a quien insulta, spamea, es otro bot o usa al bot como ChatGPT gratis — el bot ignora sus mensajes ese rato.",
-    icon: "shield",
-  },
-  eventInfo: {
-    label: "Info del evento",
-    desc: "Fecha, countdown y links oficiales de la masterclass — datos exactos, nunca inventados.",
-    icon: "calendar-days",
-  },
-  trackedLink: {
-    label: "Link trackeado",
-    desc: "Genera el link personal /l/:code de cada cliente para medir quién se registra o compra desde WhatsApp.",
-    icon: "link",
-  },
-  registerMasterclass: {
-    label: "Registrar al evento",
-    desc: "Registra al cliente en la masterclass sin sacarlo del chat (manda el lead a la plataforma).",
-    icon: "user-check",
-  },
-  captureLead: {
-    label: "Capturar lead",
-    desc: "Guarda los datos del cliente interesado (nombre, contacto, intención) en la tabla de leads.",
-    icon: "user-plus",
-  },
-  scheduleAppointment: {
-    label: "Agendar cita",
-    desc: "Agenda una cita con el cliente y la registra para tu seguimiento.",
-    icon: "calendar",
-  },
-  catalogQuery: {
-    label: "Consultar catálogo",
-    desc: "Consulta el catálogo de productos/servicios del negocio para responder con precios y opciones reales.",
-    icon: "package",
-  },
-  pauseSuspectedBot: {
-    label: "Frenar bots en bucle",
-    desc: "Guardrail anti-loop: detecta que está hablando con otro bot (no una persona) y frena la conversación antes de gastar de más.",
-    icon: "shield-alert",
-  },
-  submitAuditCase: {
-    label: "Auditar negocios",
-    desc: "Registra el caso de auditoría que el cliente somete durante la dinámica del evento en vivo.",
-    icon: "clipboard-check",
-  },
-  sendPaymentLink: {
-    label: "Cobrar por chat",
-    desc: "Genera y manda un link de cobro de Stripe sin sacar al cliente del chat.",
-    icon: "credit-card",
-  },
-  composio: {
-    label: "Apps conectadas",
-    desc: "Usa las apps externas (Calendar, Airtable, Cal.com, etc.) que el dueño conectó vía Composio.",
-    icon: "plug",
-  },
-  forjaLicenseStatus: {
-    label: "Estado de licencia Forja",
-    desc: "Consulta el estado de la licencia de Forja del cliente en el license server.",
-    icon: "key",
-  },
-  crearReservacion: {
-    label: "Crear reservación",
-    desc: "Reserva una mesa en el restaurante para el cliente.",
-    icon: "utensils",
-  },
-  tomarPedido: {
-    label: "Tomar pedido",
-    desc: "Registra el pedido para llevar/entrega del cliente.",
-    icon: "shopping-bag",
-  },
-  calificarComprador: {
-    label: "Calificar comprador",
-    desc: "Registra presupuesto, zona y urgencia del prospecto inmobiliario.",
-    icon: "badge-check",
-  },
-  registrarVisita: {
-    label: "Registrar visita",
-    desc: "Agenda la visita a la propiedad con el prospecto.",
-    icon: "map-pin",
-  },
-  agendarCita: {
-    label: "Agendar cita",
-    desc: "Agenda la cita del cliente y la registra para tu seguimiento (método canónico del giro).",
-    icon: "calendar-check",
-  },
-  verDisponibilidad: {
-    label: "Ver disponibilidad",
-    desc: "Consulta horarios libres reales en Cal.com antes de agendar.",
-    icon: "calendar-search",
-  },
-  registrarPedido: {
-    label: "Registrar pedido",
-    desc: "Registra el pedido del cliente (tienda/panadería/cafetería).",
-    icon: "shopping-bag",
-  },
-  registrarProspecto: {
-    label: "Registrar prospecto",
-    desc: "Guarda al prospecto en el CRM con su etapa e intención.",
-    icon: "clipboard-list",
-  },
-  reservarHospedaje: {
-    label: "Reservar hospedaje",
-    desc: "Registra la reservación de hospedaje del huésped.",
-    icon: "bed",
-  },
-  cotizarEvento: {
-    label: "Cotizar evento",
-    desc: "Genera una cotización para un evento en el hotel.",
-    icon: "party-popper",
-  },
-};
+function toolMetaMap(tr: Traductor): Record<string, ToolMeta> {
+  return {
+    searchKb: {
+      label: esc(tr("agente.toolBuscarConocimientoLabel")),
+      desc: esc(tr("agente.toolBuscarConocimientoDesc")),
+      icon: "book-open",
+      critical: true,
+    },
+    handoffHuman: {
+      label: esc(tr("agente.toolPasarAHumanoLabel")),
+      desc: esc(tr("agente.toolPasarAHumanoDesc")),
+      icon: "user-round",
+      critical: true,
+    },
+    pauseBot: {
+      label: esc(tr("agente.toolPausarBotLabel")),
+      desc: esc(tr("agente.toolPausarBotDesc")),
+      icon: "pause",
+    },
+    snoozeUser: {
+      label: esc(tr("agente.toolDescansarUsuarioLabel")),
+      desc: esc(tr("agente.toolDescansarUsuarioDesc")),
+      icon: "shield",
+    },
+    eventInfo: {
+      label: esc(tr("agente.toolInfoEventoLabel")),
+      desc: esc(tr("agente.toolInfoEventoDesc")),
+      icon: "calendar-days",
+    },
+    trackedLink: {
+      label: esc(tr("agente.toolLinkTrackeadoLabel")),
+      desc: esc(tr("agente.toolLinkTrackeadoDesc")),
+      icon: "link",
+    },
+    registerMasterclass: {
+      label: esc(tr("agente.toolRegistrarEventoLabel")),
+      desc: esc(tr("agente.toolRegistrarEventoDesc")),
+      icon: "user-check",
+    },
+    captureLead: {
+      label: esc(tr("agente.toolCapturarLeadLabel")),
+      desc: esc(tr("agente.toolCapturarLeadDesc")),
+      icon: "user-plus",
+    },
+    scheduleAppointment: {
+      label: esc(tr("agente.toolAgendarCitaLabel")),
+      desc: esc(tr("agente.toolAgendarCitaDesc")),
+      icon: "calendar",
+    },
+    catalogQuery: {
+      label: esc(tr("agente.toolConsultarCatalogoLabel")),
+      desc: esc(tr("agente.toolConsultarCatalogoDesc")),
+      icon: "package",
+    },
+    pauseSuspectedBot: {
+      label: esc(tr("agente.toolFrenarBotsLabel")),
+      desc: esc(tr("agente.toolFrenarBotsDesc")),
+      icon: "shield-alert",
+    },
+    submitAuditCase: {
+      label: esc(tr("agente.toolAuditarNegociosLabel")),
+      desc: esc(tr("agente.toolAuditarNegociosDesc")),
+      icon: "clipboard-check",
+    },
+    sendPaymentLink: {
+      label: esc(tr("agente.toolCobrarPorChatLabel")),
+      desc: esc(tr("agente.toolCobrarPorChatDesc")),
+      icon: "credit-card",
+    },
+    composio: {
+      label: esc(tr("agente.toolAppsConectadasLabel")),
+      desc: esc(tr("agente.toolAppsConectadasDesc")),
+      icon: "plug",
+    },
+    forjaLicenseStatus: {
+      label: esc(tr("agente.toolLicenciaForjaLabel")),
+      desc: esc(tr("agente.toolLicenciaForjaDesc")),
+      icon: "key",
+    },
+    crearReservacion: {
+      label: esc(tr("agente.toolCrearReservacionLabel")),
+      desc: esc(tr("agente.toolCrearReservacionDesc")),
+      icon: "utensils",
+    },
+    tomarPedido: {
+      label: esc(tr("agente.toolTomarPedidoLabel")),
+      desc: esc(tr("agente.toolTomarPedidoDesc")),
+      icon: "shopping-bag",
+    },
+    calificarComprador: {
+      label: esc(tr("agente.toolCalificarCompradorLabel")),
+      desc: esc(tr("agente.toolCalificarCompradorDesc")),
+      icon: "badge-check",
+    },
+    registrarVisita: {
+      label: esc(tr("agente.toolRegistrarVisitaLabel")),
+      desc: esc(tr("agente.toolRegistrarVisitaDesc")),
+      icon: "map-pin",
+    },
+    agendarCita: {
+      label: esc(tr("agente.toolAgendarCitaLabel")),
+      desc: esc(tr("agente.toolAgendarCitaCanonicaDesc")),
+      icon: "calendar-check",
+    },
+    verDisponibilidad: {
+      label: esc(tr("agente.toolVerDisponibilidadLabel")),
+      desc: esc(tr("agente.toolVerDisponibilidadDesc")),
+      icon: "calendar-search",
+    },
+    registrarPedido: {
+      label: esc(tr("agente.toolRegistrarPedidoLabel")),
+      desc: esc(tr("agente.toolRegistrarPedidoDesc")),
+      icon: "shopping-bag",
+    },
+    registrarProspecto: {
+      label: esc(tr("agente.toolRegistrarProspectoLabel")),
+      desc: esc(tr("agente.toolRegistrarProspectoDesc")),
+      icon: "clipboard-list",
+    },
+    reservarHospedaje: {
+      label: esc(tr("agente.toolReservarHospedajeLabel")),
+      desc: esc(tr("agente.toolReservarHospedajeDesc")),
+      icon: "bed",
+    },
+    cotizarEvento: {
+      label: esc(tr("agente.toolCotizarEventoLabel")),
+      desc: esc(tr("agente.toolCotizarEventoDesc")),
+      icon: "party-popper",
+    },
+  };
+}
 
-function toolMeta(name: string): ToolMeta {
-  return TOOL_META[name] ?? { label: name, desc: "Tool personalizada de esta instancia.", icon: "wrench" };
+function toolMeta(name: string, tr: Traductor): ToolMeta {
+  return toolMetaMap(tr)[name] ?? { label: name, desc: esc(tr("agente.toolPersonalizadaDesc")), icon: "wrench" };
 }
 
 /** Parse a comma-separated settings value into a trimmed, non-empty list. */
@@ -238,6 +241,7 @@ interface AgenteData {
 }
 
 async function loadAgenteData(env: Env, channel?: string): Promise<AgenteData> {
+  const tr = traductor(env);
   const db = new Db(env.DB);
   const thirtyDays = Date.now() - 30 * 86_400_000;
   // Only draw FOR a channel that is actually configured — otherwise General.
@@ -298,6 +302,7 @@ async function loadAgenteData(env: Env, channel?: string): Promise<AgenteData> {
 }
 
 function modelLabel(env: Env, cfg: AgentConfig): string {
+  const tr = traductor(env);
   const provider = resolveProvider(env);
   if (cfg.modelOverride === "haiku") return modelIdFor(env, provider, "fast");
   if (cfg.modelOverride === "sonnet") return modelIdFor(env, provider, "smart");
@@ -324,7 +329,7 @@ interface NodeSpec {
   on?: boolean;
 }
 
-function nodeHtml(n: NodeSpec, channelQS = ""): string {
+function nodeHtml(n: NodeSpec, channelQS: string, tr: Traductor): string {
   return `
   <div class="node-card absolute cursor-pointer"
        style="left:${n.x}px;top:${n.y}px;width:${n.w}px;padding:11px 13px;${
@@ -333,14 +338,14 @@ function nodeHtml(n: NodeSpec, channelQS = ""): string {
            : "background:var(--panel2);border:1px solid var(--linelit);"
        }${n.off ? "opacity:.55;" : ""}"
        hx-get="/admin/agente/node/${encodeURIComponent(n.id)}${channelQS}" hx-target="#modal-root" hx-swap="innerHTML"
-       title="Configurar">
+       title="${esc(tr("agente.tooltipConfigurar"))}">
     <div class="flex items-center gap-2">
       <span class="w-[22px] h-[22px] flex-none flex items-center justify-center" style="border:1px solid ${n.accent};background:${n.on ? "rgba(127,183,126,.18)" : "var(--panel2)"}">
         <i data-lucide="${n.icon}" width="13" height="13" style="color:${n.accent}"></i>
       </span>
       <span class="font-display font-semibold text-cream whitespace-nowrap overflow-hidden text-ellipsis" style="font-size:${n.big ? "14px" : "12.5px"}">${esc(n.title)}</span>
       ${n.off ? `<span class="ml-auto text-[8.5px] tracking-[.1em]" style="color:var(--dim);border:1px solid var(--linelit);padding:0 4px">OFF</span>` : ""}
-      ${n.on ? `<span class="ml-auto text-[8.5px] tracking-[.1em] font-semibold" style="color:var(--ok);border:1px solid var(--ok);padding:0 4px;background:rgba(127,183,126,.12)">● ACTIVO</span>` : ""}
+      ${n.on ? `<span class="ml-auto text-[8.5px] tracking-[.1em] font-semibold" style="color:var(--ok);border:1px solid var(--ok);padding:0 4px;background:rgba(127,183,126,.12)">${esc(tr("agente.badgeActivoCanvas"))}</span>` : ""}
     </div>
     <div class="text-[10.5px] mt-1 leading-snug" style="color:var(--muted)">${n.caption}</div>
     ${n.count ? `<div class="text-[9.5px] mt-1.5" style="color:var(--accent)">${esc(n.count)}</div>` : ""}
@@ -359,6 +364,7 @@ function bezierDown(x1: number, y1: number, x2: number, y2: number): string {
 }
 
 export async function renderAgenteCanvas(env: Env, channel?: string): Promise<string> {
+  const tr = traductor(env);
   const d = await loadAgenteData(env, channel);
   const now = Date.now();
   // Baked into every node's hx-get so clicking a node opens its modal FOR the
@@ -408,8 +414,8 @@ export async function renderAgenteCanvas(env: Env, channel?: string): Promise<st
       icon: channelIcon(ch.channel),
       title: channelLabel(ch.channel),
       caption: ch.convs === 0
-        ? "configurado · sin tráfico aún"
-        : `${ch.convs} ${ch.convs === 1 ? "conversación" : "conversaciones"}`,
+        ? esc(tr("agente.canalConfiguradoSinTrafico"))
+        : `${ch.convs} ${ch.convs === 1 ? esc(tr("agente.conversacionSingular")) : esc(tr("agente.conversacionesPlural"))}`,
       accent: ch.convs === 0 ? "var(--dim)" : "var(--ok)",
       live,
       on: ch.convs > 0,
@@ -439,16 +445,16 @@ export async function renderAgenteCanvas(env: Env, channel?: string): Promise<st
   // the classic personalizado/automático wording.
   const brainPromptLabel = d.channel
     ? d.settings[`${SETTING_KEYS.systemPromptOverride}:${d.channel}`]?.trim()
-      ? "personalidad propia"
-      : "usando la general"
+      ? esc(tr("agente.brainPersonalidadPropia"))
+      : esc(tr("agente.brainUsandoLaGeneral"))
     : d.settings[SETTING_KEYS.systemPromptOverride]?.trim()
-      ? "prompt personalizado"
-      : "prompt automático";
+      ? esc(tr("agente.brainPromptPersonalizado"))
+      : esc(tr("agente.brainPromptAutomatico"));
   nodes.push({
     id: "brain",
     x: BRAIN.x, y: midY - BRAIN.h / 2, w: BRAIN.w,
     icon: "cpu",
-    title: d.cfg.botPaused ? "Agente ⏸" : "Agente",
+    title: d.cfg.botPaused ? esc(tr("agente.agentePausadoTitulo")) : esc(tr("agente.nodoAgente")),
     caption: `${brainPromptLabel} · máx 6 pasos`,
     accent: "var(--accent)",
     live: brainLive,
@@ -463,7 +469,7 @@ export async function renderAgenteCanvas(env: Env, channel?: string): Promise<st
     id: "reply",
     x: REPLY.x, y: midY - REPLY.h / 2, w: REPLY.w,
     icon: "message-square-reply",
-    title: "Respuesta",
+    title: esc(tr("agente.nodoRespuesta")),
     caption: `máx ${d.cfg.maxChunks} mensajes · ${(d.cfg.interChunkDelayMs / 1000).toFixed(1)} s entre msgs`,
     accent: "var(--ok)",
     live: false,
@@ -476,7 +482,7 @@ export async function renderAgenteCanvas(env: Env, channel?: string): Promise<st
     id: "model",
     x: modelNode.x, y: modelNode.y, w: modelNode.w,
     icon: "brain-circuit",
-    title: "Modelo",
+    title: esc(tr("agente.nodoModelo")),
     caption: esc(modelLabel(env, d.cfg)),
     accent: "var(--violet)",
     live: false,
@@ -485,8 +491,8 @@ export async function renderAgenteCanvas(env: Env, channel?: string): Promise<st
     id: "memory",
     x: memNode.x, y: memNode.y, w: memNode.w,
     icon: "database",
-    title: "Memoria",
-    caption: "D1 · últimos 20 mensajes",
+    title: esc(tr("agente.nodoMemoria")),
+    caption: esc(tr("agente.memoriaCaption")),
     accent: "var(--violet)",
     live: false,
   });
@@ -505,9 +511,9 @@ export async function renderAgenteCanvas(env: Env, channel?: string): Promise<st
     nodes.push({
       id: `tool:${name}`,
       x, y: row3Y, w: TOOL_W,
-      icon: toolMeta(name).icon,
+      icon: toolMeta(name, tr).icon,
       title: name,
-      caption: off ? "apagada" : `${u?.n ?? 0} llamadas/30d`,
+      caption: off ? esc(tr("agente.estadoApagada")) : `${u?.n ?? 0} llamadas/30d`,
       accent: off ? "var(--dim)" : "var(--accent-2)",
       live,
       off,
@@ -522,7 +528,7 @@ export async function renderAgenteCanvas(env: Env, channel?: string): Promise<st
   <div class="overflow-x-auto border border-line bg-panel">
     <div class="relative" style="min-width:${width}px;height:${height}px;background:radial-gradient(circle,var(--line) 1px,transparent 1px) 0 0/22px 22px">
       <svg class="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">${paths.join("")}</svg>
-      ${nodes.map((n) => nodeHtml(n, channelQS)).join("")}
+      ${nodes.map((n) => nodeHtml(n, channelQS, tr)).join("")}
     </div>
   </div>`;
 }
@@ -530,6 +536,7 @@ export async function renderAgenteCanvas(env: Env, channel?: string): Promise<st
 // --- Page ---------------------------------------------------------------------
 
 export async function renderAgentePage(env: Env, channel?: string): Promise<string> {
+  const tr = traductor(env);
   const viewChannel = channel && configuredChannels(env).some((c) => c.id === channel) ? channel : undefined;
   const canvas = await renderAgenteCanvas(env, viewChannel);
   const chOptions = configuredChannels(env)
@@ -541,32 +548,32 @@ export async function renderAgentePage(env: Env, channel?: string): Promise<stri
   // the same channel. General = value "" (empty ?channel → global view).
   const selector = `
     <div class="flex items-center gap-2 text-[12px]">
-      <span style="color:var(--dim)">Viendo el flujo de:</span>
+      <span style="color:var(--dim)">${esc(tr("agente.selectorViendoFlujo"))}</span>
       <select id="channel-select" name="channel"
               hx-get="/admin/agente/canvas" hx-target="#canvas-wrap" hx-swap="innerHTML" hx-trigger="change"
               class="font-display font-semibold cursor-pointer text-[12px]"
               style="background:var(--panel2);border:1px solid var(--line);color:var(--cream);padding:5px 10px">
-        <option value="" ${viewChannel ? "" : "selected"}>General (todos los canales)</option>
+        <option value="" ${viewChannel ? "" : "selected"}>${esc(tr("agente.selectorGeneralTodos"))}</option>
         ${chOptions}
       </select>
     </div>`;
   const body = `
     <div class="flex flex-col gap-3.5">
       <div class="flex flex-wrap items-center gap-3.5">
-        <p class="text-[12px] max-w-[440px] leading-relaxed" style="color:var(--muted)">Así funciona tu bot por dentro — una radiografía en vivo. Haz clic en cualquier nodo para ver y ajustar su configuración.</p>
+        <p class="text-[12px] max-w-[440px] leading-relaxed" style="color:var(--muted)">${esc(tr("agente.introRadiografia"))}</p>
         ${configuredChannels(env).length > 0 ? selector : ""}
         <div class="ml-auto flex items-center gap-4 text-[10.5px]" style="color:var(--dim)">
-          <span class="flex items-center gap-1.5"><span class="inline-block w-4 h-0.5 align-middle" style="background:var(--accent)"></span>flujo de mensajes</span>
-          <span class="flex items-center gap-1.5"><span class="inline-block w-4 align-middle" style="border-top:1.5px dashed var(--muted)"></span>recursos del agente</span>
-          <span class="flex items-center gap-1.5"><span class="inline-block w-2 h-2 rounded-full align-middle" style="background:var(--ok)"></span>actividad en los últimos 5 min</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-4 h-0.5 align-middle" style="background:var(--accent)"></span>${esc(tr("agente.leyendaFlujoMensajes"))}</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-4 align-middle" style="border-top:1.5px dashed var(--muted)"></span>${esc(tr("agente.leyendaRecursosAgente"))}</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-2 h-2 rounded-full align-middle" style="background:var(--ok)"></span>${esc(tr("agente.leyendaActividad"))}</span>
         </div>
       </div>
       <div id="canvas-wrap" hx-get="/admin/agente/canvas" hx-include="#channel-select" hx-trigger="every 15s, canvas-refresh from:body" hx-swap="innerHTML">
         ${canvas}
       </div>
-      <p class="text-[10.5px]" style="color:var(--dim)">El flujo es fijo — es una radiografía honesta, no un editor. Los cambios de cada nodo aplican desde el siguiente mensaje.</p>
+      <p class="text-[10.5px]" style="color:var(--dim)">${esc(tr("agente.notaFlujoFijo"))}</p>
     </div>`;
-  return layout({ title: "Mi Agente", activeTab: "agente", body, env });
+  return layout({ title: esc(tr("agente.tituloPagina")), activeTab: "agente", body, env });
 }
 
 // --- Node modal (pop-up, editable) ---------------------------------------------
@@ -576,9 +583,11 @@ export function toastOob(msg: string): string {
   return `<div id="toast-root" hx-swap-oob="innerHTML"><div class="toast text-[12.5px] px-4 py-2.5">${esc(msg)}</div></div>`;
 }
 
-const SAVED_BANNER = `<div class="px-3 py-2 text-[12.5px] mb-4" style="border:1px solid var(--ok);background:rgba(127,183,126,.08);color:var(--ok)">✓ Guardado — aplica desde el siguiente mensaje.</div>`;
+function savedBanner(tr: Traductor): string {
+  return `<div class="px-3 py-2 text-[12.5px] mb-4" style="border:1px solid var(--ok);background:rgba(127,183,126,.08);color:var(--ok)">${esc(tr("agente.guardadoBanner"))}</div>`;
+}
 
-function modalShell(icon: string, title: string, badge: string, inner: string, saved = false, wide = false): string {
+function modalShell(icon: string, title: string, badge: string, inner: string, saved: boolean, wide: boolean, tr: Traductor): string {
   return `
   <div class="modal-backdrop" onclick="if(event.target===this)this.remove()">
     <div class="modal-card w-full ${wide ? "max-w-2xl" : "max-w-lg"} max-h-[85vh] overflow-y-auto">
@@ -587,13 +596,13 @@ function modalShell(icon: string, title: string, badge: string, inner: string, s
           <i data-lucide="${icon}" width="15" height="15" style="color:var(--accent)"></i>
         </span>
         <span class="font-display font-bold text-[15px] text-cream">${title}</span>${badge}
-        <button type="button" aria-label="Cerrar"
+        <button type="button" aria-label="${esc(tr("agente.botonCerrar"))}"
                 class="ml-auto cursor-pointer" style="color:var(--dim)"
                 onclick="document.getElementById('modal-root').innerHTML=''">
           <i data-lucide="x" width="18" height="18"></i>
         </button>
       </div>
-      <div class="p-[18px]">${saved ? SAVED_BANNER : ""}${inner}</div>
+      <div class="p-[18px]">${saved ? savedBanner(tr) : ""}${inner}</div>
     </div>
   </div>`;
 }
@@ -622,13 +631,15 @@ function slider(opts: {
   </div>`;
 }
 
-const SAVE_BTN = `<button type="submit" class="bigbtn font-display font-bold text-[12.5px] cursor-pointer" style="background:var(--accent);border:1px solid var(--accent);color:#1a1206;box-shadow:3px 3px 0 var(--linelit);padding:8px 16px">Guardar</button>`;
+function saveBtn(tr: Traductor): string {
+  return `<button type="submit" class="bigbtn font-display font-bold text-[12.5px] cursor-pointer" style="background:var(--accent);border:1px solid var(--accent);color:#1a1206;box-shadow:3px 3px 0 var(--linelit);padding:8px 16px">${esc(tr("agente.botonGuardar"))}</button>`;
+}
 
-function saveForm(nodeId: string, inner: string): string {
+function saveForm(nodeId: string, inner: string, tr: Traductor): string {
   return `
   <form hx-post="/admin/agente/node/${encodeURIComponent(nodeId)}/save" hx-target="#modal-root" hx-swap="innerHTML">
     ${inner}
-    ${SAVE_BTN}
+    ${saveBtn(tr)}
   </form>`;
 }
 
@@ -646,7 +657,7 @@ function saveForm(nodeId: string, inner: string): string {
  *  channel. Textarea always shows the EFFECTIVE text (own override, or — when
  *  inheriting — the general effective prompt, so the owner starts from what the
  *  bot actually uses today). */
-function promptPanel(d: AgenteData, channelId?: string): string {
+function promptPanel(d: AgenteData, channelId: string | undefined, tr: Traductor): string {
   const key = channelId ? `${SETTING_KEYS.systemPromptOverride}:${channelId}` : SETTING_KEYS.systemPromptOverride;
   const ownRaw = d.settings[key]?.trim();
   const hasOwn = !!ownRaw;
@@ -654,9 +665,9 @@ function promptPanel(d: AgenteData, channelId?: string): string {
 
   const badgeHtml = channelId
     ? hasOwn
-      ? `<span class="text-[9.5px] tracking-[.05em]" style="color:var(--accent-2);border:1px solid var(--accent-2);padding:1px 7px">✍ personalidad propia</span>`
-      : `<span class="text-[9.5px] tracking-[.05em]" style="color:var(--info);border:1px solid var(--info);padding:1px 7px">⚙ usando la general</span>`
-    : `<span class="text-[9.5px] tracking-[.05em]" style="color:${hasOwn ? "var(--accent-2)" : "var(--info)"};border:1px solid ${hasOwn ? "var(--accent-2)" : "var(--info)"};padding:1px 7px">${hasOwn ? "✍ manual" : "⚙ automático"}</span>`;
+      ? `<span class="text-[9.5px] tracking-[.05em]" style="color:var(--accent-2);border:1px solid var(--accent-2);padding:1px 7px">${esc(tr("agente.badgePersonalidadPropia"))}</span>`
+      : `<span class="text-[9.5px] tracking-[.05em]" style="color:var(--info);border:1px solid var(--info);padding:1px 7px">${esc(tr("agente.badgeUsandoLaGeneral"))}</span>`
+    : `<span class="text-[9.5px] tracking-[.05em]" style="color:${hasOwn ? "var(--accent-2)" : "var(--info)"};border:1px solid ${hasOwn ? "var(--accent-2)" : "var(--info)"};padding:1px 7px">${hasOwn ? "✍ manual" : esc(tr("agente.badgeAutomatico"))}</span>`;
 
   const introText = channelId
     ? hasOwn
@@ -664,15 +675,15 @@ function promptPanel(d: AgenteData, channelId?: string): string {
       : `Este canal (${esc(channelLabel(channelId))}) no tiene prompt propio: está usando exactamente el mismo texto que la General (mostrado abajo). Edítalo y guarda para darle personalidad propia, o copia la general primero.`
     : `Este es el prompt efectivo — exactamente lo que Claude recibe. ${
         hasOwn
-          ? "Estás en modo manual: el texto de abajo se usa tal cual."
-          : "Se genera solo con la información del negocio. Si lo editas y guardas, se congela como prompt manual y deja de actualizarse automáticamente."
+          ? esc(tr("agente.promptModoManual"))
+          : esc(tr("agente.promptModoAutomatico"))
       }`;
 
   return `
   <form hx-post="/admin/agente/node/brain/save" hx-target="#modal-root" hx-swap="innerHTML" class="mb-2">
     <input type="hidden" name="channel" value="${esc(channelId ?? "")}">
     <div class="flex items-center justify-between mb-1.5">
-      <label class="text-[12.5px] font-medium text-cream">${channelId ? `Prompt en ${esc(channelLabel(channelId))}` : "Prompt del agente"}</label>
+      <label class="text-[12.5px] font-medium text-cream">${channelId ? `Prompt en ${esc(channelLabel(channelId))}` : esc(tr("agente.promptDelAgente"))}</label>
       ${badgeHtml}
     </div>
     <p class="text-[11px] mb-2 leading-relaxed" style="color:var(--dim)">${introText}</p>
@@ -681,9 +692,9 @@ function promptPanel(d: AgenteData, channelId?: string): string {
               style="background:var(--bg);border:1px solid var(--line);color:var(--cream)">${esc(textValue)}</textarea>
     <div class="flex flex-wrap gap-2 mt-3">
       <button type="submit" class="bigbtn font-display font-bold text-[12.5px] cursor-pointer" style="background:var(--accent);border:1px solid var(--accent);color:#1a1206;box-shadow:3px 3px 0 var(--linelit);padding:8px 16px">Guardar${channelId ? "" : " prompt manual"}</button>
-      ${channelId && !hasOwn ? `<button type="submit" name="action" value="copy-general" formnovalidate class="ghostbtn text-[12.5px] cursor-pointer" style="background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:8px 16px">Copiar la general para editar</button>` : ""}
-      ${channelId && hasOwn ? `<button type="submit" name="action" value="reset" formnovalidate class="ghostbtn text-[12.5px] cursor-pointer" style="background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:8px 16px">Borrar lo personalizado (volver a la general)</button>` : ""}
-      ${!channelId && hasOwn ? `<button type="submit" name="action" value="reset" formnovalidate class="ghostbtn text-[12.5px] cursor-pointer" style="background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:8px 16px">⚙ Volver al automático</button>` : ""}
+      ${channelId && !hasOwn ? `<button type="submit" name="action" value="copy-general" formnovalidate class="ghostbtn text-[12.5px] cursor-pointer" style="background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:8px 16px">${esc(tr("agente.copiarLaGeneral"))}</button>` : ""}
+      ${channelId && hasOwn ? `<button type="submit" name="action" value="reset" formnovalidate class="ghostbtn text-[12.5px] cursor-pointer" style="background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:8px 16px">${esc(tr("agente.borrarPersonalizado"))}</button>` : ""}
+      ${!channelId && hasOwn ? `<button type="submit" name="action" value="reset" formnovalidate class="ghostbtn text-[12.5px] cursor-pointer" style="background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:8px 16px">${esc(tr("agente.volverAlAutomatico"))}</button>` : ""}
     </div>
   </form>`;
 }
@@ -694,13 +705,13 @@ function promptPanel(d: AgenteData, channelId?: string): string {
  *  (General) or disabled_tools:<canal> and re-renders the WHOLE Agente modal so
  *  the list + the redrawn canvas stay on the same channel. A tool off GLOBALLY
  *  is locked in a channel view (can't re-enable per-channel — do it in General). */
-function toolsPanel(d: AgenteData, channelId?: string): string {
+function toolsPanel(d: AgenteData, channelId: string | undefined, tr: Traductor): string {
   const globalDisabled = new Set(d.globalDisabled);
   const channelDisabled = channelId ? new Set(csvList(d.settings[`${SETTING_KEYS.disabledTools}:${channelId}`])) : null;
 
   const rows = d.toolNames
     .map((name) => {
-      const meta = toolMeta(name);
+      const meta = toolMeta(name, tr);
       const forcedOff = globalDisabled.has(name);
       const localOff = channelDisabled ? channelDisabled.has(name) : forcedOff;
       const effOff = channelId ? forcedOff || localOff : forcedOff;
@@ -711,14 +722,14 @@ function toolsPanel(d: AgenteData, channelId?: string): string {
           <i data-lucide="${meta.icon}" width="11" height="11" style="color:var(--dim)"></i>
         </span>
         <span class="text-[11.5px] text-cream flex-1 truncate">${esc(meta.label)}</span>
-        ${meta.critical ? `<i data-lucide="triangle-alert" width="12" height="12" style="color:var(--accent-2)" title="No recomendamos apagar esta tool: el bot la necesita para funcionar bien."></i>` : ""}
-        <span class="text-[9px] tracking-[.05em] flex-none" style="color:${effOff ? "var(--dim)" : "var(--ok)"};border:1px solid ${effOff ? "var(--linelit)" : "var(--ok)"};padding:1px 6px">${effOff ? "apagada" : "encendida"}</span>
+        ${meta.critical ? `<i data-lucide="triangle-alert" width="12" height="12" style="color:var(--accent-2)" title="${esc(tr("agente.avisoToolCritica"))}"></i>` : ""}
+        <span class="text-[9px] tracking-[.05em] flex-none" style="color:${effOff ? "var(--dim)" : "var(--ok)"};border:1px solid ${effOff ? "var(--linelit)" : "var(--ok)"};padding:1px 6px">${effOff ? esc(tr("agente.estadoApagada")) : esc(tr("agente.estadoEncendida"))}</span>
         <form hx-post="/admin/agente/node/brain/tools/${encodeURIComponent(name)}/toggle" hx-target="#modal-root" hx-swap="innerHTML" class="flex-none">
           <input type="hidden" name="channel" value="${esc(channelId ?? "")}">
           <button type="submit" ${lockedByGlobal ? "disabled" : ""}
                   class="text-[10px] cursor-pointer" style="background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:3px 8px;${lockedByGlobal ? "opacity:.45;cursor:not-allowed" : ""}"
-                  ${lockedByGlobal ? `title="Apagada en General — préndela ahí para poder controlarla solo en este canal"` : ""}>
-            ${effOff ? "Encender" : "Apagar"}
+                  ${lockedByGlobal ? `title="${esc(tr("agente.toolBloqueadaPorGeneral"))}"` : ""}>
+            ${effOff ? esc(tr("agente.botonEncender")) : esc(tr("agente.botonApagar"))}
           </button>
         </form>
       </div>`;
@@ -727,41 +738,42 @@ function toolsPanel(d: AgenteData, channelId?: string): string {
 
   return `
   <div class="mt-5">
-    <div class="text-[10.5px] tracking-[.05em] uppercase mb-1.5" style="color:var(--dim)">${channelId ? `Tools en ${esc(channelLabel(channelId))}` : "Tools (todos los canales)"}</div>
+    <div class="text-[10.5px] tracking-[.05em] uppercase mb-1.5" style="color:var(--dim)">${channelId ? `Tools en ${esc(channelLabel(channelId))}` : esc(tr("agente.toolsTodosLosCanales"))}</div>
     <p class="text-[11px] mb-1.5 leading-relaxed" style="color:var(--dim)">${channelId
       ? `Apaga una tool para quitarla del flujo de ${esc(channelLabel(channelId))} (los demás canales no se tocan). Vuélvela a encender desde aquí.`
-      : "Prender/apagar aquí afecta a todos los canales."}</p>
+      : esc(tr("agente.toolsAfectaTodosCanales"))}</p>
     ${rows}
   </div>`;
 }
 
 export async function renderNodeModal(env: Env, nodeId: string, saved = false, activeChannel?: string): Promise<string> {
+  const tr = traductor(env);
   const d = await loadAgenteData(env, activeChannel);
   const channel = d.channel; // validated (undefined = General)
 
   if (nodeId === "buffer") {
-    return modalShell("layers", "Buffer de mensajes", "", saveForm("buffer", `
-      <p class="text-[12.5px] mb-4 leading-relaxed" style="color:var(--muted)">Cuando el cliente manda varios mensajes seguidos, el bot espera este tiempo y los responde juntos — así no contesta a medias.</p>
+    return modalShell("layers", esc(tr("agente.bufferModalTitulo")), "", saveForm("buffer", `
+      <p class="text-[12.5px] mb-4 leading-relaxed" style="color:var(--muted)">${esc(tr("agente.bufferExplicacion"))}</p>
       ${slider({
-        name: "buffer_seconds", label: "Tiempo de espera",
+        name: "buffer_seconds", label: esc(tr("agente.tiempoDeEspera")),
         min: 3, max: 30, step: 1, value: Math.round(d.cfg.bufferMs / 1000), unit: " s",
-        hint: "Corto = responde más rápido · Largo = agrupa mejor los mensajes del cliente.",
-      })}`), saved);
+        hint: esc(tr("agente.bufferHint")),
+      })}`, tr), saved, false, tr);
   }
 
   if (nodeId === "reply") {
-    return modalShell("message-square-reply", "Respuesta", "", saveForm("reply", `
-      <p class="text-[12.5px] mb-4 leading-relaxed" style="color:var(--muted)">Las respuestas largas se parten en varios mensajes con una pausa entre cada uno — se siente como escribe una persona, no un muro de texto.</p>
+    return modalShell("message-square-reply", esc(tr("agente.nodoRespuesta")), "", saveForm("reply", `
+      <p class="text-[12.5px] mb-4 leading-relaxed" style="color:var(--muted)">${esc(tr("agente.respuestaExplicacion"))}</p>
       ${slider({
-        name: "max_chunks", label: "Máximo de mensajes por respuesta",
+        name: "max_chunks", label: esc(tr("agente.maxMensajesPorRespuesta")),
         min: 1, max: 5, step: 1, value: d.cfg.maxChunks, unit: "",
-        hint: "1 = todo en un solo mensaje · 5 = respuestas bien partidas.",
+        hint: esc(tr("agente.maxChunksHint")),
       })}
       ${slider({
-        name: "inter_chunk_delay_s", label: "Pausa entre mensajes",
+        name: "inter_chunk_delay_s", label: esc(tr("agente.pausaEntreMensajes")),
         min: 0, max: 5, step: 0.25, value: +(d.cfg.interChunkDelayMs / 1000).toFixed(2), unit: " s",
-        hint: "El tiempo que 'escribe' entre un mensaje y el siguiente.",
-      })}`), saved);
+        hint: esc(tr("agente.pausaEntreMensajesHint")),
+      })}`, tr), saved, false, tr);
   }
 
   if (nodeId === "model") {
@@ -775,33 +787,33 @@ export async function renderNodeModal(env: Env, nodeId: string, saved = false, a
           <span class="block text-[10px] text-dim mt-1 leading-snug">${desc}</span>
         </span>
       </label>`;
-    return modalShell("brain-circuit", "Modelo de IA", "", saveForm("model", `
-      <p class="text-[12.5px] mb-3" style="color:var(--muted)">Qué cerebro usa tu bot: <span class="font-mono text-[11px]" style="color:var(--dim)">${esc(modelLabel(env, d.cfg))}</span></p>
+    return modalShell("brain-circuit", esc(tr("agente.modeloModalTitulo")), "", saveForm("model", `
+      <p class="text-[12.5px] mb-3" style="color:var(--muted)">${esc(tr("agente.queCerebro"))} <span class="font-mono text-[11px]" style="color:var(--dim)">${esc(modelLabel(env, d.cfg))}</span></p>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-5">
-        ${card("auto", "scale", "⚡ Auto", "Rápido para lo cotidiano, inteligente cuando se complica. Mejor costo/calidad.")}
-        ${card("haiku", "feather", "🪶 Rápido", "Siempre el modelo barato. Máximo ahorro.")}
-        ${card("sonnet", "brain", "🧠 Inteligente", "Siempre el modelo potente. Máxima calidad, cuesta más.")}
+        ${card("auto", "scale", esc(tr("agente.modeloAutoLabel")), esc(tr("agente.modeloAutoDesc")))}
+        ${card("haiku", "feather", esc(tr("agente.modeloRapidoLabel")), esc(tr("agente.modeloRapidoDesc")))}
+        ${card("sonnet", "brain", esc(tr("agente.modeloInteligenteLabel")), esc(tr("agente.modeloInteligenteDesc")))}
       </div>
       ${slider({
-        name: "temperature", label: "Temperatura (creatividad)",
+        name: "temperature", label: esc(tr("agente.temperatura")),
         min: 0, max: 1, step: 0.05, value: d.cfg.temperature ?? 1, unit: "",
-        hint: "0 = respuestas consistentes y predecibles · 1 = más variadas y creativas.",
-      })}`), saved);
+        hint: esc(tr("agente.temperaturaHint")),
+      })}`, tr), saved, false, tr);
   }
 
   if (nodeId === "brain") {
     const badge = d.cfg.botPaused
-      ? `<span class="text-[9.5px]" style="color:var(--dim);border:1px solid var(--linelit);padding:1px 8px">⏸ pausado</span>`
-      : `<span class="text-[9.5px]" style="color:var(--ok);border:1px solid var(--ok);padding:1px 8px">● activo</span>`;
+      ? `<span class="text-[9.5px]" style="color:var(--dim);border:1px solid var(--linelit);padding:1px 8px">${esc(tr("agente.badgePausado"))}</span>`
+      : `<span class="text-[9.5px]" style="color:var(--ok);border:1px solid var(--ok);padding:1px 8px">${esc(tr("agente.badgeActivo"))}</span>`;
 
     // Which channel this brain modal is FOR is driven entirely by the canvas
     // selector (activeChannel → d.channel). One channel at a time.
-    const title = channel ? `Agente en ${esc(channelLabel(channel))}` : "Agente (el cerebro)";
+    const title = channel ? `Agente en ${esc(channelLabel(channel))}` : esc(tr("agente.cerebroTitulo"));
 
     const summary = `
       <div class="text-[12.5px] space-y-1 mb-4" style="color:var(--muted)">
-        <div><b class="text-cream">Modelo:</b> <span class="font-mono text-[11px]">${esc(modelLabel(env, d.cfg))}</span></div>
-        <div><b class="text-cream">Turnos respondidos (30 días):</b> ${d.turns30d}</div>
+        <div><b class="text-cream">${esc(tr("agente.modeloResumen"))}</b> <span class="font-mono text-[11px]">${esc(modelLabel(env, d.cfg))}</span></div>
+        <div><b class="text-cream">${esc(tr("agente.turnosRespondidos"))}</b> ${d.turns30d}</div>
         <div><b class="text-cream">Tools activas${channel ? ` en ${esc(channelLabel(channel))}` : ""}:</b> ${d.cfg.enabledToolNames.length} de ${d.toolNames.length}</div>
       </div>`;
 
@@ -817,36 +829,36 @@ export async function renderNodeModal(env: Env, nodeId: string, saved = false, a
                     ? "background:var(--accent);border:1px solid var(--accent);color:#1a1206;box-shadow:3px 3px 0 var(--linelit);padding:9px 16px"
                     : "background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:9px 16px"}">
             <i data-lucide="${d.cfg.botPaused ? "play" : "pause"}" width="14" height="14"></i>
-            ${d.cfg.botPaused ? "Reactivar el bot" : "Pausar el bot (todas las conversaciones)"}
+            ${d.cfg.botPaused ? esc(tr("agente.reactivarBot")) : esc(tr("agente.pausarBotTodasConversaciones"))}
           </button>
         </form>`;
 
-    return modalShell("cpu", title, badge, `${summary}${pauseForm}${promptPanel(d, channel)}${toolsPanel(d, channel)}`, saved);
+    return modalShell("cpu", title, badge, `${summary}${pauseForm}${promptPanel(d, channel, tr)}${toolsPanel(d, channel, tr)}`, saved, false, tr);
   }
 
   if (nodeId === "memory") {
-    return modalShell("database", "Memoria", "", `
-      <p class="text-[12.5px] leading-relaxed" style="color:var(--muted)">El bot recuerda los <b class="text-cream">últimos 20 mensajes</b> de cada conversación (guardados en la base D1). Los mensajes con más de 90 días se borran automáticamente cada noche.</p>`);
+    return modalShell("database", esc(tr("agente.nodoMemoria")), "", `
+      <p class="text-[12.5px] leading-relaxed" style="color:var(--muted)">${tr("agente.memoriaExplicacion")}</p>`, false, false, tr);
   }
 
   if (nodeId.startsWith("channel:")) {
     const name = nodeId.slice("channel:".length);
     const ch = d.channels.find((c) => c.channel === name);
-    if (!ch) return modalShell("radio", "Canal", "", `<p class="text-[12.5px]" style="color:var(--dim)">Canal sin actividad.</p>`);
+    if (!ch) return modalShell("radio", esc(tr("agente.nodoCanal")), "", `<p class="text-[12.5px]" style="color:var(--dim)">${esc(tr("agente.canalSinActividad"))}</p>`, false, false, tr);
     return modalShell(channelIcon(ch.channel), `Canal: ${esc(channelLabel(ch.channel))}`, "", `
       <div class="text-[12.5px] space-y-1 mb-3" style="color:var(--muted)">
-        <div><b class="text-cream">Conversaciones:</b> ${ch.convs}</div>
-        <div><b class="text-cream">Última actividad:</b> ${ago(ch.last)}</div>
+        <div><b class="text-cream">${esc(tr("agente.canalConversaciones"))}</b> ${ch.convs}</div>
+        <div><b class="text-cream">${esc(tr("agente.canalUltimaActividad"))}</b> ${ago(ch.last, tr)}</div>
       </div>
-      <a href="/admin/conversations" class="text-[12.5px] hover:underline">Ver conversaciones →</a>`);
+      <a href="/admin/conversations" class="text-[12.5px] hover:underline">${esc(tr("agente.verConversaciones"))}</a>`, false, false, tr);
   }
 
   if (nodeId.startsWith("tool:")) {
     const name = nodeId.slice("tool:".length);
     if (!d.toolNames.includes(name)) {
-      return modalShell("wrench", "Tool", "", `<p class="text-[12.5px]" style="color:var(--dim)">Tool no encontrada.</p>`);
+      return modalShell("wrench", "Tool", "", `<p class="text-[12.5px]" style="color:var(--dim)">${esc(tr("agente.toolNoEncontrada"))}</p>`, false, false, tr);
     }
-    const meta = toolMeta(name);
+    const meta = toolMeta(name, tr);
     const u = d.usage.get(name);
     // `off` = effective for the viewed channel (union global + per-channel).
     const off = d.disabled.includes(name);
@@ -855,7 +867,7 @@ export async function renderNodeModal(env: Env, nodeId: string, saved = false, a
     const lockedByGlobal = !!channel && d.globalDisabled.includes(name);
     const scopeNote = channel
       ? `<p class="text-[11px] mb-3 leading-relaxed" style="color:var(--dim)">Estás viendo el flujo de <b class="text-cream">${esc(channelLabel(channel))}</b>. Prender/apagar aquí solo afecta a ${esc(channelLabel(channel))} — los demás canales no se tocan.</p>`
-      : `<p class="text-[11px] mb-3 leading-relaxed" style="color:var(--dim)">Vista <b class="text-cream">General</b>: prender/apagar aquí afecta a todos los canales.</p>`;
+      : `<p class="text-[11px] mb-3 leading-relaxed" style="color:var(--dim)">${tr("agente.alcanceGeneral")}</p>`;
 
     const toggleBtn = lockedByGlobal
       ? `<div class="text-[11px] flex items-start gap-2 leading-relaxed" style="color:var(--muted);border:1px solid var(--linelit);background:var(--panel2);padding:10px">
@@ -868,7 +880,7 @@ export async function renderNodeModal(env: Env, nodeId: string, saved = false, a
                   style="${off
                     ? "background:var(--accent);border:1px solid var(--accent);color:#1a1206;box-shadow:3px 3px 0 var(--linelit);padding:9px 16px"
                     : "background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:9px 16px"}">
-            ${off ? "Encender tool" : "Apagar tool"}${channel ? ` en ${esc(channelLabel(channel))}` : ""}
+            ${off ? esc(tr("agente.encenderTool")) : esc(tr("agente.apagarTool"))}${channel ? ` en ${esc(channelLabel(channel))}` : ""}
           </button>
         </form>`;
 
@@ -876,21 +888,21 @@ export async function renderNodeModal(env: Env, nodeId: string, saved = false, a
       meta.icon,
       `${esc(meta.label)} <span class="font-mono text-[11px]" style="color:var(--dim)">(${esc(name)})</span>`,
       off
-        ? `<span class="text-[9.5px]" style="color:var(--dim);border:1px solid var(--linelit);padding:1px 8px">apagada</span>`
-        : `<span class="text-[9.5px]" style="color:var(--ok);border:1px solid var(--ok);padding:1px 8px">encendida</span>`,
+        ? `<span class="text-[9.5px]" style="color:var(--dim);border:1px solid var(--linelit);padding:1px 8px">${esc(tr("agente.estadoApagada"))}</span>`
+        : `<span class="text-[9.5px]" style="color:var(--ok);border:1px solid var(--ok);padding:1px 8px">${esc(tr("agente.estadoEncendida"))}</span>`,
       `
       <p class="text-[12.5px] mb-2 leading-relaxed" style="color:var(--muted)">${esc(meta.desc)}</p>
       <div class="text-[12.5px] space-y-1 mb-3" style="color:var(--muted)">
-        <div><b class="text-cream">Llamadas (30 días):</b> ${u?.n ?? 0}</div>
-        <div><b class="text-cream">Última vez usada:</b> ${ago(u?.last)}</div>
+        <div><b class="text-cream">${esc(tr("agente.llamadas30dias"))}</b> ${u?.n ?? 0}</div>
+        <div><b class="text-cream">${esc(tr("agente.ultimaVezUsada"))}</b> ${ago(u?.last, tr)}</div>
       </div>
       ${scopeNote}
       ${meta.critical && !off ? `<div class="text-[11px] mb-3.5 flex items-start gap-2 leading-relaxed" style="color:var(--accent-2);border:1px solid rgba(245,166,35,.35);background:rgba(245,166,35,.08);padding:10px"><i data-lucide="triangle-alert" width="14" height="14" class="flex-none mt-0.5"></i> No recomendamos apagar esta tool: el bot la necesita para funcionar bien.</div>` : ""}
       ${toggleBtn}
-      <p class="text-[10.5px] mt-2" style="color:var(--dim)">El cambio aplica desde el siguiente mensaje.</p>`, saved);
+      <p class="text-[10.5px] mt-2" style="color:var(--dim)">${esc(tr("agente.cambioAplicaSiguienteMensaje"))}</p>`, saved, false, tr);
   }
 
-  return modalShell("box", "Nodo", "", `<p class="text-[12.5px]" style="color:var(--dim)">Nodo desconocido.</p>`);
+  return modalShell("box", esc(tr("agente.nodoGenerico")), "", `<p class="text-[12.5px]" style="color:var(--dim)">${esc(tr("agente.nodoDesconocido"))}</p>`, false, false, tr);
 }
 
 /**
@@ -900,6 +912,7 @@ export async function renderNodeModal(env: Env, nodeId: string, saved = false, a
  * into settings.
  */
 export async function toggleTool(env: Env, name: string, channel?: string): Promise<boolean> {
+  const tr = traductor(env);
   const known = Object.keys(buildTools({ env, getConversationId: () => null }));
   if (!known.includes(name)) return false;
 
@@ -922,6 +935,7 @@ export async function toggleTool(env: Env, name: string, channel?: string): Prom
  * from when the modal was opened).
  */
 export async function currentGlobalSystemPrompt(env: Env): Promise<string> {
+  const tr = traductor(env);
   const toolNames = Object.keys(buildTools({ env, getConversationId: () => null }));
   const cfg = await resolveAgentConfig(env, toolNames);
   return cfg.systemPrompt;

@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import type { Env } from "./env";
 import { Db } from "./db/client";
+import { conNegocio, htmlLang, textosWidget } from "./web/textos";
 
 /**
  * MODO DEMO — chat web público para enseñarle el bot a un prospecto en vivo.
@@ -73,18 +74,20 @@ const esc = (s: string) =>
 export function demoPage(c: Context<{ Bindings: Env }>) {
   if (!demoEnabled(c.env)) return c.text("Not found", 404);
 
+  // El prospecto que abre la demo lee el idioma con el que atiende el bot.
+  const tx = textosWidget(c.env.BOT_LANGUAGE || "");
   const business = esc(c.env.BUSINESS_NAME || "Tu negocio");
-  const bot = esc(c.env.BOT_NAME || `Asistente de ${business}`);
+  const bot = esc(c.env.BOT_NAME || `${tx.demoAsistenteDe} ${business}`);
   const initial = business.trim().charAt(0).toUpperCase() || "•";
 
   return c.html(`<!doctype html>
-<html lang="es"><head>
+<html lang="${esc(htmlLang(c.env.BOT_LANGUAGE || ""))}"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${bot}</title>
 <meta name="theme-color" content="#0e1116">
 <meta property="og:title" content="${bot}">
-<meta property="og:description" content="Escríbele. Contesta al instante, 24/7.">
+<meta property="og:description" content="${esc(tx.demoOgDescripcion)}">
 <style>
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   :root{--bg:#0e1116;--panel:#161b22;--line:#232a34;--ink:#e9edf2;--dim:#9aa4b2;
@@ -127,16 +130,16 @@ export function demoPage(c: Context<{ Bindings: Env }>) {
 <body>
   <header>
     <div class="avatar">${initial}</div>
-    <div class="who"><b>${bot}</b><span><i class="dot"></i>En línea</span></div>
+    <div class="who"><b>${bot}</b><span><i class="dot"></i>${esc(tx.demoEnLinea)}</span></div>
   </header>
 
   <main id="chat">
-    <div class="row bot"><div class="bub">¡Hola! 👋 Soy el asistente de <b>${business}</b>. Pregúntame lo que quieras — precios, horarios, o agenda una cita.</div></div>
+    <div class="row bot"><div class="bub">${conNegocio(tx.demoSaludo, business)}</div></div>
   </main>
 
   <footer>
-    <textarea id="t" rows="1" placeholder="Escribe tu mensaje…" autocomplete="off"></textarea>
-    <button id="s" aria-label="Enviar">➤</button>
+    <textarea id="t" rows="1" placeholder="${esc(tx.escribeTuMensaje)}" autocomplete="off"></textarea>
+    <button id="s" aria-label="${esc(tx.enviar)}">➤</button>
   </footer>
   <div class="note">Demo de ${business} · atendido por IA</div>
 
@@ -192,8 +195,8 @@ export function demoPage(c: Context<{ Bindings: Env }>) {
         if(d&&d.ok===false){
           stopTyping(); waiting=false; btn.disabled=false;
           add(d.error==='limit'
-              ? 'Se acabó la demo 🙂 Escríbele al dueño para seguir la conversación.'
-              : 'Ups, algo falló. Intenta de nuevo.','bot','err');
+              ? ${JSON.stringify(tx.demoSeAcabo)}
+              : ${JSON.stringify(tx.demoErrorGenerico)},'bot','err');
           return;
         }
         if(polling) clearInterval(polling);
@@ -202,7 +205,7 @@ export function demoPage(c: Context<{ Bindings: Env }>) {
           if(polling){clearInterval(polling);polling=null;} } },45000);
       })
       .catch(function(){ stopTyping(); waiting=false; btn.disabled=false;
-                         add('Sin conexión. Revisa tu internet.','bot','err'); });
+                         add(${JSON.stringify(tx.demoSinConexion)},'bot','err'); });
   }
 })();
 </script>

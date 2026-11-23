@@ -4,6 +4,8 @@
 // label + one-line plain-Spanish description). Text settings are plain inputs /
 // textareas with clear labels (no jargon). The form POSTs to /admin/config.
 import type { Env } from "../../env";
+import { LOCALES_PANEL, traductor, type Traductor } from "../i18n";
+import { IDIOMAS } from "../../idioma";
 import { SETTING_KEYS } from "../../db/settings";
 import { isPro } from "../../config";
 import { stripeConfigured } from "../../integrations/stripe";
@@ -33,29 +35,108 @@ const CARD_BASE =
   "peer-checked:[&_.card-icon]:text-accent peer-checked:[&_.card-label]:text-accent " +
   "cfgcard flex flex-col gap-1 h-full border border-line bg-panel2 p-4 cursor-pointer";
 
+/** Textos traducidos de un control de tarjetas. Los DATOS (valores guardados,
+ *  iconos, orden) siguen viviendo en control-levels.ts; aquí solo el idioma. */
+interface TextosControl {
+  titulo: string;
+  ayuda: string;
+  /** Por valor guardado del option. */
+  opciones: Record<string, { label: string; desc: string }>;
+}
+
+/** El diccionario de los controles de tarjetas, ya en el idioma del panel. */
+function textosControles(tr: Traductor): Record<string, TextosControl> {
+  return {
+    [SETTING_KEYS.tone]: {
+      titulo: tr("control.tonoTitulo"),
+      ayuda: tr("control.tonoAyuda"),
+      opciones: {
+        "cálido y cercano": { label: tr("control.tonoCalido"), desc: tr("control.tonoCalidoDesc") },
+        "formal y profesional": { label: tr("control.tonoFormal"), desc: tr("control.tonoFormalDesc") },
+        "divertido y relajado": {
+          label: tr("control.tonoDivertido"),
+          desc: tr("control.tonoDivertidoDesc"),
+        },
+      },
+    },
+    [SETTING_KEYS.bufferSeconds]: {
+      titulo: tr("control.velocidadTitulo"),
+      ayuda: tr("control.velocidadAyuda"),
+      opciones: {
+        "5": { label: tr("control.velocidadRapido"), desc: tr("control.velocidadRapidoDesc") },
+        "15": { label: tr("control.velocidadNormal"), desc: tr("control.velocidadNormalDesc") },
+        "30": { label: tr("control.velocidadPausado"), desc: tr("control.velocidadPausadoDesc") },
+      },
+    },
+    [SETTING_KEYS.maxChunks]: {
+      titulo: tr("control.estiloTitulo"),
+      ayuda: tr("control.estiloAyuda"),
+      opciones: {
+        "1": { label: tr("control.estiloUno"), desc: tr("control.estiloUnoDesc") },
+        "3": { label: tr("control.estiloPocos"), desc: tr("control.estiloPocosDesc") },
+        "5": { label: tr("control.estiloVarios"), desc: tr("control.estiloVariosDesc") },
+      },
+    },
+    [SETTING_KEYS.modelOverride]: {
+      titulo: tr("control.cerebroTitulo"),
+      ayuda: tr("control.cerebroAyuda"),
+      opciones: {
+        haiku: { label: tr("control.cerebroEconomico"), desc: tr("control.cerebroEconomicoDesc") },
+        auto: {
+          label: tr("control.cerebroEquilibrado"),
+          desc: tr("control.cerebroEquilibradoDesc"),
+        },
+        sonnet: { label: tr("control.cerebroMaximo"), desc: tr("control.cerebroMaximoDesc") },
+      },
+    },
+    [SETTING_KEYS.botPaused]: {
+      titulo: tr("control.estadoTitulo"),
+      ayuda: tr("control.estadoAyuda"),
+      opciones: {
+        "0": { label: tr("control.estadoActivo"), desc: tr("control.estadoActivoDesc") },
+        "1": { label: tr("control.estadoPausa"), desc: tr("control.estadoPausaDesc") },
+      },
+    },
+    [SETTING_KEYS.takeoverMinutes]: {
+      titulo: tr("control.takeoverTitulo"),
+      ayuda: tr("control.takeoverAyuda"),
+      opciones: {
+        "60": { label: tr("control.takeover1h"), desc: tr("control.takeover1hDesc") },
+        "180": { label: tr("control.takeover3h"), desc: tr("control.takeover3hDesc") },
+        "0": { label: tr("control.takeoverManual"), desc: tr("control.takeoverManualDesc") },
+      },
+    },
+  };
+}
+
 /** Render one card group (radio cards) for a level-based control. */
-function renderCardGroup(control: ControlDef, settings: Record<string, string>): string {
+function renderCardGroup(
+  control: ControlDef,
+  settings: Record<string, string>,
+  textos?: TextosControl,
+): string {
   const currentLevel = valueToLevel(control.key, settings[control.key]);
   const cards = control.options
     .map((opt) => {
       const id = `${control.key}__${opt.value}`;
       const checked = opt.label === currentLevel ? "checked" : "";
+      const texto = textos?.opciones[opt.value];
       return `
         <div class="relative">
           <input type="radio" id="${esc(id)}" name="${esc(control.key)}" value="${esc(opt.value)}"
                  class="peer sr-only absolute" ${checked}>
           <label for="${esc(id)}" class="${CARD_BASE}">
             <span class="card-icon text-dim">${opt.svg}</span>
-            <span class="card-label font-display font-semibold text-[12.5px] text-cream">${esc(opt.label)}</span>
-            <span class="text-dim text-[11px] leading-snug">${esc(opt.desc)}</span>
+            <span class="card-label font-display font-semibold text-[12.5px] text-cream">${esc(texto?.label ?? opt.label)}</span>
+            <span class="text-dim text-[11px] leading-snug">${esc(texto?.desc ?? opt.desc)}</span>
           </label>
         </div>`;
     })
     .join("");
   return `
     <fieldset style="display:flex;flex-direction:column;gap:8px">
-      <legend class="font-display font-semibold text-[13.5px] text-cream">${esc(control.title)}</legend>
-      <p class="text-muted text-[12px]">${esc(control.help)}</p>
+      <legend class="font-display font-semibold text-[13.5px] text-cream">${esc(textos?.titulo ?? control.title)}</legend>
+      <p class="text-muted text-[12px]">${esc(textos?.ayuda ?? control.help)}</p>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">${cards}</div>
     </fieldset>`;
 }
@@ -104,14 +185,18 @@ const SELECT_STYLE =
   "background:var(--bg);border:1px solid var(--line);color:var(--cream);padding:10px 12px;font-size:12.5px;outline:none;width:100%";
 
 /** Sección "Modelo de IA": proveedor + API key propia + modelo concreto. */
-function renderLlmSection(settings: Record<string, string>, llmTest?: string): string {
+function renderLlmSection(
+  settings: Record<string, string>,
+  llmTest: string | undefined,
+  tr: Traductor,
+): string {
   const provider = settings[SETTING_KEYS.llmProvider] ?? "";
   const model = settings[SETTING_KEYS.llmModel] ?? "";
   const hasKey = (settings[SETTING_KEYS.llmApiKey] ?? "").trim() !== "";
   const keyTail = hasKey ? (settings[SETTING_KEYS.llmApiKey] ?? "").trim().slice(-4) : "";
 
   const providerOpts = [
-    { v: "", l: "Automático (recomendado)" },
+    { v: "", l: esc(tr("config.llmProveedorAuto")) },
     { v: "anthropic", l: "Claude (Anthropic)" },
     { v: "openai", l: "ChatGPT (OpenAI)" },
     { v: "xai", l: "Grok (xAI)" },
@@ -121,59 +206,63 @@ function renderLlmSection(settings: Record<string, string>, llmTest?: string): s
     .join("");
 
   const anthropicOpts = CURATED_MODELS.filter((m) => m.provider === "anthropic")
-    .map((m) => `<option value="${esc(m.id)}" ${model === m.id ? "selected" : ""}>${esc(m.label)}</option>`)
+    .map((m) => `<option value="${esc(m.id)}" ${model === m.id ? "selected" : ""}>${esc(m.nombre)} · ${esc(tr(m.desc as never))}</option>`)
     .join("");
   const openaiOpts = CURATED_MODELS.filter((m) => m.provider === "openai")
-    .map((m) => `<option value="${esc(m.id)}" ${model === m.id ? "selected" : ""}>${esc(m.label)}</option>`)
+    .map((m) => `<option value="${esc(m.id)}" ${model === m.id ? "selected" : ""}>${esc(m.nombre)} · ${esc(tr(m.desc as never))}</option>`)
     .join("");
   const xaiOpts = CURATED_MODELS.filter((m) => m.provider === "xai")
-    .map((m) => `<option value="${esc(m.id)}" ${model === m.id ? "selected" : ""}>${esc(m.label)}</option>`)
+    .map((m) => `<option value="${esc(m.id)}" ${model === m.id ? "selected" : ""}>${esc(m.nombre)} · ${esc(tr(m.desc as never))}</option>`)
     .join("");
   const googleOpts = CURATED_MODELS.filter((m) => m.provider === "google")
-    .map((m) => `<option value="${esc(m.id)}" ${model === m.id ? "selected" : ""}>${esc(m.label)}</option>`)
+    .map((m) => `<option value="${esc(m.id)}" ${model === m.id ? "selected" : ""}>${esc(m.nombre)} · ${esc(tr(m.desc as never))}</option>`)
     .join("");
 
   let testBanner = "";
   if (llmTest?.startsWith("ok:")) {
-    testBanner = `<div style="border:1px solid var(--ok);background:rgba(127,183,126,.1);color:var(--ok);padding:10px 13px;font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px">✓ Conexión exitosa — respondió ${esc(llmTest.slice(3))}</div>`;
+    testBanner = `<div style="border:1px solid var(--ok);background:rgba(127,183,126,.1);color:var(--ok);padding:10px 13px;font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px">${esc(tr("config.llmPruebaOk"))} ${esc(llmTest.slice(3))}</div>`;
   } else if (llmTest?.startsWith("err:")) {
-    testBanner = `<div style="border:1px solid var(--danger,#e0654d);background:rgba(224,101,77,.1);color:var(--danger,#e0654d);padding:10px 13px;font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:4px"><span>✕ Falló la prueba: ${esc(llmTest.slice(4, 200))}</span><span style="font-weight:400;opacity:.85">Revisa que la key sea del proveedor elegido y esté activa. Si dejaste el Proveedor en "Automático", puedes elegir el proveedor de tu key para forzarlo.</span></div>`;
+    testBanner = `<div style="border:1px solid var(--danger,#e0654d);background:rgba(224,101,77,.1);color:var(--danger,#e0654d);padding:10px 13px;font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:4px"><span>${esc(tr("config.llmPruebaFallida"))} ${esc(llmTest.slice(4, 200))}</span><span style="font-weight:400;opacity:.85">${esc(tr("config.llmPruebaFallidaAyuda"))}</span></div>`;
   }
 
   // Estado activo actual — para que de un vistazo sepas qué IA está corriendo.
+  const auto = tr("config.llmAutoCorto");
   const provLabel: Record<string, string> = {
-    "": "Automático",
+    "": auto,
     anthropic: "Claude (Anthropic)",
     openai: "ChatGPT (OpenAI)",
     xai: "Grok (xAI)",
     google: "Gemini (Google)",
   };
-  const curProv = provLabel[provider] ?? "Automático";
-  const curModel = model ? (CURATED_MODELS.find((m) => m.id === model)?.label ?? model) : "Automático";
-  const curKeySrc = hasKey ? `tu API key ····${esc(keyTail)}` : "key del sistema (incluida)";
+  const curProv = provLabel[provider] ?? auto;
+  const encontrado = model ? CURATED_MODELS.find((m) => m.id === model) : undefined;
+  const curModel = encontrado ? `${encontrado.nombre} · ${tr(encontrado.desc as never)}` : (model || auto);
+  const curKeySrc = hasKey
+    ? `${esc(tr("config.llmTuKey"))} ····${esc(keyTail)}`
+    : esc(tr("config.llmKeySistema"));
 
   return `
     <div class="bg-panel border border-line" style="padding:20px;display:flex;flex-direction:column;gap:16px">
       <div style="display:flex;flex-direction:column;gap:3px">
-        <h3 class="font-display font-semibold text-[13.5px] text-cream">🧠 Modelo de IA</h3>
-        <p class="text-dim text-[12px]">Elige qué inteligencia usa tu bot. Déjalo en <b class="text-cream">Automático</b> y usa la configuración incluida, o pega <b class="text-cream">tu propia API key</b> para pagar tú el consumo directo con el proveedor.</p>
+        <h3 class="font-display font-semibold text-[13.5px] text-cream">${esc(tr("config.llmTitulo"))}</h3>
+        <p class="text-dim text-[12px]">${tr("config.llmIntro")}</p>
       </div>
 
       <!-- Para qué se usa esta IA -->
       <div style="border:1px solid var(--line);background:var(--panel2);padding:11px 13px;display:flex;flex-direction:column;gap:6px">
-        <span class="text-cream text-[11.5px]" style="font-weight:600">Esta IA es el cerebro de tu bot. La misma que elijas aquí impulsa:</span>
+        <span class="text-cream text-[11.5px]" style="font-weight:600">${esc(tr("config.llmUsosTitulo"))}</span>
         <ul class="text-dim text-[11px]" style="display:flex;flex-direction:column;gap:3px;margin:0;padding-left:16px;list-style:disc">
-          <li><b class="text-cream">Responder mensajes</b> en WhatsApp/Instagram <span style="opacity:.7">— siempre activo, es el bot</span></li>
-          <li><b class="text-cream">Insights</b> y <b class="text-cream">Mejoras</b> <span style="opacity:.7">— solo consumen cuando abres su panel</span></li>
-          <li><b class="text-cream">Reportes de valor</b>, el <b class="text-cream">Cazador de ventas</b>, el <b class="text-cream">Blindaje anti-spam</b> y las <b class="text-cream">encuestas</b></li>
+          <li>${tr("config.llmUsoMensajes")}</li>
+          <li>${tr("config.llmUsoInsights")}</li>
+          <li>${tr("config.llmUsoExtras")}</li>
         </ul>
-        <span class="text-dim text-[10.5px] leading-snug">Las funciones opcionales las prendes o apagas en <b class="text-cream">Superpoderes</b>, más abajo en esta misma página — así controlas cuánto consume tu IA.</span>
+        <span class="text-dim text-[10.5px] leading-snug">${tr("config.llmUsoNota")}</span>
       </div>
 
       <!-- Estado activo -->
       <div style="display:flex;align-items:center;gap:9px;border:1px solid var(--line);background:var(--panel2);padding:9px 12px;font-size:11.5px">
         <span style="width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none"></span>
-        <span class="text-dim">Ahora:</span>
+        <span class="text-dim">${esc(tr("config.llmEstadoAhora"))}</span>
         <span class="text-cream" style="font-weight:600">${esc(curProv)}</span>
         <span class="text-dim">·</span>
         <span class="text-cream">${esc(curModel)}</span>
@@ -185,36 +274,36 @@ function renderLlmSection(settings: Record<string, string>, llmTest?: string): s
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
         <div style="display:flex;flex-direction:column;gap:6px">
-          <label class="font-display font-semibold text-[12.5px] text-cream">Proveedor</label>
+          <label class="font-display font-semibold text-[12.5px] text-cream">${esc(tr("config.llmProveedorLabel"))}</label>
           <select name="${SETTING_KEYS.llmProvider}" style="${SELECT_STYLE}">${providerOpts}</select>
-          <p class="text-dim text-[10.5px] leading-snug">Con tu propia key, elige aquí <b class="text-cream">el proveedor de esa key</b> (Claude, ChatGPT, Grok o Gemini).</p>
+          <p class="text-dim text-[10.5px] leading-snug">${tr("config.llmProveedorAyuda")}</p>
         </div>
         <div style="display:flex;flex-direction:column;gap:6px">
-          <label class="font-display font-semibold text-[12.5px] text-cream">Modelo</label>
+          <label class="font-display font-semibold text-[12.5px] text-cream">${esc(tr("config.llmModeloLabel"))}</label>
           <select name="${SETTING_KEYS.llmModel}" style="${SELECT_STYLE}">
-            <option value="" ${model === "" ? "selected" : ""}>Automático (rápido ⇄ inteligente)</option>
+            <option value="" ${model === "" ? "selected" : ""}>${esc(tr("config.llmModeloAuto"))}</option>
             <optgroup label="Claude (Anthropic)">${anthropicOpts}</optgroup>
             <optgroup label="ChatGPT (OpenAI)">${openaiOpts}</optgroup>
             <optgroup label="Grok (xAI)">${xaiOpts}</optgroup>
             <optgroup label="Gemini (Google)">${googleOpts}</optgroup>
           </select>
-          <p class="text-dim text-[10.5px] leading-snug">Automático alterna barato/rápido ⇄ inteligente según la tarea.</p>
+          <p class="text-dim text-[10.5px] leading-snug">${esc(tr("config.llmModeloAyuda"))}</p>
         </div>
       </div>
 
       <div style="display:flex;flex-direction:column;gap:6px">
-        <label class="font-display font-semibold text-[12.5px] text-cream">Tu API key <span class="text-dim" style="font-weight:400">(opcional)</span></label>
-        <p class="text-dim text-[11px]">${hasKey ? `Hay una key guardada (termina en …${esc(keyTail)}). Escribe una nueva para reemplazarla, o marca la casilla para quitarla.` : "Pégala para que el consumo se cobre a tu cuenta. Vacío = usar la key incluida del sistema."}</p>
+        <label class="font-display font-semibold text-[12.5px] text-cream">${tr("config.llmApiKeyLabel")}</label>
+        <p class="text-dim text-[11px]">${hasKey ? `${esc(tr("config.llmKeyGuardadaPre"))}${esc(keyTail)}${esc(tr("config.llmKeyGuardadaPost"))}` : esc(tr("config.llmApiKeyAyuda"))}</p>
         <input type="password" name="${SETTING_KEYS.llmApiKey}" value="" autocomplete="off"
                placeholder="${hasKey ? "••••••••••••" : "sk-ant-…  ·  sk-…  ·  xai-…  ·  AIza…"}" style="${INPUT_STYLE}">
-        ${hasKey ? `<label class="text-dim text-[11.5px]" style="display:flex;align-items:center;gap:7px;cursor:pointer"><input type="checkbox" name="llm_api_key_clear" value="1"> Quitar mi API key y volver a la del sistema</label>` : ""}
+        ${hasKey ? `<label class="text-dim text-[11.5px]" style="display:flex;align-items:center;gap:7px;cursor:pointer"><input type="checkbox" name="llm_api_key_clear" value="1"> ${esc(tr("config.llmQuitarKey"))}</label>` : ""}
       </div>
 
       <div style="display:flex;flex-direction:column;gap:7px">
         <button type="submit" formmethod="post" formaction="/admin/config/llm-test" class="bigbtn font-display font-bold text-[12.5px] cursor-pointer" style="width:fit-content">
-          ⚡ Probar y guardar mi IA
+          ${esc(tr("config.llmProbar"))}
         </button>
-        <p class="text-dim text-[11px]">Guarda tu proveedor, modelo y key, y los prueba con un mensaje real. Si tu key es válida, verás <span class="text-ok" style="font-weight:600">✓</span>.</p>
+        <p class="text-dim text-[11px]">${tr("config.llmProbarAyuda")}</p>
       </div>
     </div>`;
 }
@@ -243,6 +332,7 @@ function renderToggle(opts: {
  *  seguimiento. Solo Pro. Cobros/Reseñas muestran su requisito de conexión.
  *  El Cazador es default-ON (se apaga con "0"); el resto es opt-in ("1"). */
 function renderSuperpoderesSection(env: Env, settings: Record<string, string>): string {
+  const tr = traductor(env);
   const on = (k: string) => settings[k] === "1";
   const stripeOk = stripeConfigured(env);
   // Estado REAL (para que ningún toggle mienta): un superpoder puede estar
@@ -273,127 +363,121 @@ function renderSuperpoderesSection(env: Env, settings: Record<string, string>): 
   return `
     <div class="bg-panel border border-line" style="padding:20px;display:flex;flex-direction:column;gap:16px">
       <div style="display:flex;flex-direction:column;gap:2px">
-        <h3 class="font-display font-semibold text-[13.5px] text-cream">⚡ Superpoderes</h3>
-        <p class="text-dim text-[12px]">Enciende lo que quieras que tu bot haga solo. Todos corren en tu infraestructura, sin que muevas un dedo.</p>
+        <h3 class="font-display font-semibold text-[13.5px] text-cream">${esc(tr("config.superTitulo"))}</h3>
+        <p class="text-dim text-[12px]">${esc(tr("config.superIntro"))}</p>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:11px">
         ${renderToggle({
           name: SETTING_KEYS.dailyReport,
-          label: "📊 Reportes automáticos",
-          desc: "Cada noche te llega un resumen del día por Telegram/correo.",
+          label: esc(tr("config.superReportes")),
+          desc: esc(tr("config.superReportesDesc")),
           checked: on(SETTING_KEYS.dailyReport),
-          note: reportOk ? "Te llega por tu canal ✓" : "⚠ Falta canal de aviso (Telegram o correo) — no te llegará",
+          note: reportOk ? esc(tr("config.superReportesOk")) : esc(tr("config.superReportesFalta")),
         })}
         ${renderToggle({
           name: SETTING_KEYS.multiLanguage,
-          label: "🌎 Multi-idioma",
-          desc: "Responde en el idioma del cliente (español, inglés o portugués).",
+          label: esc(tr("config.superMultiIdioma")),
+          desc: esc(tr("config.superMultiIdiomaDesc")),
           checked: on(SETTING_KEYS.multiLanguage),
         })}
         ${renderToggle({
           name: SETTING_KEYS.satisfactionSurvey,
-          label: "⭐ Encuestas de satisfacción",
-          desc: "Pide calificación 1-5 tras atender y te avisa si es baja.",
+          label: esc(tr("config.superEncuestas")),
+          desc: esc(tr("config.superEncuestasDesc")),
           checked: on(SETTING_KEYS.satisfactionSurvey),
         })}
         ${renderToggle({
           name: SETTING_KEYS.reengageColdLeads,
-          label: "🔄 Recupera no-shows",
-          desc: "Reengancha leads calientes que se enfriaron por días.",
+          label: esc(tr("config.superRecuperaNoShows")),
+          desc: esc(tr("config.superRecuperaNoShowsDesc")),
           checked: on(SETTING_KEYS.reengageColdLeads),
           note: waTemplateOk
-            ? "Plantilla de WhatsApp lista ✓"
-            : "En Telegram siempre; en WhatsApp fuera de 24h necesita plantilla ↓",
+            ? esc(tr("config.superPlantillaOk"))
+            : esc(tr("config.superPlantillaFalta")),
         })}
         ${renderToggle({
           name: SETTING_KEYS.salesHunter,
-          label: "🎯 Cazador de ventas",
-          desc: "Le escribe al cliente que preguntó y se enfrió (3–20h), en tu tono, y te avisa si era venta caliente.",
+          label: esc(tr("config.superCazador")),
+          desc: esc(tr("config.superCazadorDesc")),
           checked: settings[SETTING_KEYS.salesHunter] !== "0",
         })}
         ${renderToggle({
           name: SETTING_KEYS.reviewRequests,
-          label: "🌟 Pide reseñas",
-          desc: "Invita a dejar reseña en Google a quien quedó contento.",
+          label: esc(tr("config.superResenas")),
+          desc: esc(tr("config.superResenasDesc")),
           checked: on(SETTING_KEYS.reviewRequests),
-          note: reviewOk ? "Link de Google configurado ✓" : "⚠ Falta tu link de Google ↓ — no se activa",
+          note: reviewOk ? esc(tr("config.superResenasOk")) : esc(tr("config.superResenasFalta")),
         })}
         ${renderToggle({
           name: SETTING_KEYS.paymentsEnabled,
-          label: "💰 Cobros por WhatsApp",
-          desc: "El bot manda link de pago de Stripe y te avisa cuando pagan.",
+          label: esc(tr("config.superCobros")),
+          desc: esc(tr("config.superCobrosDesc")),
           checked: on(SETTING_KEYS.paymentsEnabled),
-          note: stripeOk ? "Stripe conectado ✓" : "Requiere conectar tu Stripe (secret STRIPE_SECRET_KEY)",
+          note: stripeOk ? esc(tr("config.superCobrosOk")) : esc(tr("config.superCobrosFalta")),
         })}
       </div>
       ${renderTextField({
         name: SETTING_KEYS.reviewUrl,
-        label: "Tu link de reseñas de Google",
-        help: "El link donde tus clientes dejan reseña (Google Business). Sin él, Pide reseñas no se activa.",
+        label: esc(tr("config.superResenasLinkLabel")),
+        help: esc(tr("config.superResenasLinkAyuda")),
         value: settings[SETTING_KEYS.reviewUrl] ?? "",
         placeholder: "https://g.page/r/tu-negocio/review",
       })}
       ${renderTextField({
         name: SETTING_KEYS.reengageTemplateSid,
-        label: "Plantilla de reenganche en WhatsApp (opcional)",
-        help: "SID de tu plantilla HSM aprobada para reenganchar en WhatsApp fuera de 24h. En Telegram no se necesita.",
+        label: esc(tr("config.superPlantillaLabel")),
+        help: esc(tr("config.superPlantillaAyuda")),
         value: settings[SETTING_KEYS.reengageTemplateSid] ?? "",
         placeholder: "HX…",
       })}
-      ${renderSurveyMode(settings)}
-      ${renderReportFormat(settings)}
+      ${renderSurveyMode(settings, tr)}
+      ${renderReportFormat(settings, tr)}
 
       <div style="border-top:1px solid var(--line);padding-top:15px">
-        <p class="text-dim" style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin:0 0 4px">También activos · automáticos (sin switch)</p>
-        <p class="text-dim text-[11.5px]" style="margin:0 0 12px;line-height:1.5">Estos corren solos en Pro; aquí ves su estado real.</p>
+        <p class="text-dim" style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin:0 0 4px">${esc(tr("config.superAutomaticosTitulo"))}</p>
+        <p class="text-dim text-[11.5px]" style="margin:0 0 12px;line-height:1.5">${esc(tr("config.superAutomaticosAyuda"))}</p>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">
-          ${statusRow("🛡️ Blindaje anti-invento", blindajeOn, blindajeOn ? "Verifica cada respuesta antes de enviarla" : "Apagado (blindaje_enabled = off)")}
-          ${statusRow("🚨 Vigilante", notify.ok, notify.ok ? `Te avisa por ${notify.channels.join(" / ")}` : "Falta canal de aviso (Telegram/WhatsApp/correo)")}
-          ${statusRow("📞 Handoff que atina", notify.ok, notify.ok ? `Pasa a humano por ${notify.channels.join(" / ")}` : "Falta canal de aviso (Telegram/WhatsApp/correo)")}
-          ${statusRow("👂 Oído y vista", true, "Entiende notas de voz y lee imágenes")}
-          ${statusRow("🎙️ Voz de marca", voiceCustom, voiceCustom ? "Voz personalizada activa" : "Usando el tono por defecto del giro")}
+          ${statusRow(esc(tr("config.superBlindaje")), blindajeOn, blindajeOn ? esc(tr("config.superBlindajeOk")) : esc(tr("config.superBlindajeOff")))}
+          ${statusRow(esc(tr("config.superVigilante")), notify.ok, notify.ok ? `${esc(tr("config.superAvisaPor"))} ${notify.channels.join(" / ")}` : esc(tr("config.superSinCanalAviso")))}
+          ${statusRow(esc(tr("config.superHandoff")), notify.ok, notify.ok ? `${esc(tr("config.superPasaHumanoPor"))} ${notify.channels.join(" / ")}` : esc(tr("config.superSinCanalAviso")))}
+          ${statusRow(esc(tr("config.superOidoVista")), true, esc(tr("config.superOidoVistaDetalle")))}
+          ${statusRow(esc(tr("config.superVozMarca")), voiceCustom, voiceCustom ? esc(tr("config.superVozMarcaOk")) : esc(tr("config.superVozMarcaOff")))}
         </div>
       </div>
     </div>`;
 }
 
 /** Cómo pide la encuesta de satisfacción: número, opinión abierta o ambas. */
-function renderSurveyMode(settings: Record<string, string>): string {
+function renderSurveyMode(settings: Record<string, string>, tr: Traductor): string {
   const cur = settings[SETTING_KEYS.surveyMode] || "numerico";
   const opt = (v: string, label: string): string =>
     `<option value="${v}" ${cur === v ? "selected" : ""}>${label}</option>`;
   return `
     <div style="display:flex;flex-direction:column;gap:6px">
-      <label class="text-cream text-[13px] font-medium">⭐ Cómo pide la encuesta</label>
+      <label class="text-cream text-[13px] font-medium">${esc(tr("config.encuestaModoLabel"))}</label>
       <select name="${SETTING_KEYS.surveyMode}" style="${SELECT_STYLE}">
-        ${opt("numerico", "Calificación 1-5 (número)")}
-        ${opt("abierto", "Opinión abierta (en sus palabras)")}
-        ${opt("ambos", "Ambas — número + comentario")}
+        ${opt("numerico", esc(tr("config.encuestaModoNumerico")))}
+        ${opt("abierto", esc(tr("config.encuestaModoAbierto")))}
+        ${opt("ambos", esc(tr("config.encuestaModoAmbos")))}
       </select>
-      <p class="text-dim text-[11.5px]" style="line-height:1.5">
-        Aplica cuando <b>Encuestas de satisfacción</b> está encendido. Las respuestas se ven en la tab <b>Reseñas</b>.
-      </p>
+      <p class="text-dim text-[11.5px]" style="line-height:1.5">${tr("config.encuestaModoAyuda")}</p>
     </div>`;
 }
 
 /** Selector de formato del reporte diario, con los requisitos de cada opción. */
-function renderReportFormat(settings: Record<string, string>): string {
+function renderReportFormat(settings: Record<string, string>, tr: Traductor): string {
   const cur = settings[SETTING_KEYS.reportFormat] || "html";
   const opt = (v: string, label: string): string =>
     `<option value="${v}" ${cur === v ? "selected" : ""}>${label}</option>`;
   return `
     <div style="display:flex;flex-direction:column;gap:6px">
-      <label class="text-cream text-[13px] font-medium">📊 Formato del reporte diario</label>
+      <label class="text-cream text-[13px] font-medium">${esc(tr("config.reporteFormatoLabel"))}</label>
       <select name="${SETTING_KEYS.reportFormat}" style="${SELECT_STYLE}">
-        ${opt("html", "Email + página web (recomendado · listo)")}
-        ${opt("docx", "Word .docx adjunto (activar con /reportes)")}
-        ${opt("pdf", "PDF adjunto (requiere Browser Rendering · /reportes)")}
+        ${opt("html", esc(tr("config.reporteFormatoHtml")))}
+        ${opt("docx", esc(tr("config.reporteFormatoDocx")))}
+        ${opt("pdf", esc(tr("config.reporteFormatoPdf")))}
       </select>
-      <p class="text-dim text-[11.5px]" style="line-height:1.5">
-        El <b>email + página</b> funciona ya y es el más vistoso. <b>Word</b> y <b>PDF</b> se entregan como archivo —
-        córrelas con el skill <b>/reportes</b>, que además diseña el reporte con tu marca (colores, logo) y activa lo técnico.
-        El PDF necesita <b>Cloudflare Browser Rendering</b> (plan pagado).
-      </p>
+      <p class="text-dim text-[11.5px]" style="line-height:1.5">${tr("config.reporteFormatoAyuda")}</p>
     </div>`;
 }
 
@@ -402,16 +486,91 @@ function renderReportFormat(settings: Record<string, string>): string {
  * SettingsRepo.all()). `saved` shows the "Guardado ✓" confirmation banner after
  * a redirect from POST /admin/config?saved=1.
  */
+
+/**
+ * Idioma y moneda. Va FUERA de la sección Pro a propósito: un negocio en
+ * España necesita hablar español de España y cobrar en euros desde el primer
+ * día, no cuando pague. Lo único Pro es "espejar" el idioma del cliente, que
+ * era el superpoder Multi-idioma.
+ *
+ * Es UN solo selector de idioma, no dos controles: antes existía el toggle
+ * Multi-idioma por separado y habría contradicho a este.
+ */
+function renderIdiomaSection(env: Env, settings: Record<string, string>): string {
+  const tr = traductor(env);
+  const actual = settings[SETTING_KEYS.botLanguage] || "";
+  const moneda = settings[SETTING_KEYS.botCurrency] || "";
+  const panel = settings[SETTING_KEYS.panelLanguage] || "";
+
+  const opciones = Object.entries(IDIOMAS)
+    .map(
+      ([codigo, def]) =>
+        `<option value="${esc(codigo)}"${actual === codigo ? " selected" : ""}>${esc(def.etiqueta)}</option>`,
+    )
+    .join("");
+
+  const espejo = isPro(env)
+    ? `<option value="espejo"${actual === "espejo" ? " selected" : ""}>${esc(tr("config.idiomaEspejo"))}</option>`
+    : "";
+
+  // Sin ajuste guardado, el bot sigue con el idioma que trae su wrangler.toml.
+  const heredado = `<option value=""${actual === "" ? " selected" : ""}>${esc(tr("config.idiomaHeredado"))} (${esc(env.BOT_LANGUAGE || "es-MX")})</option>`;
+
+  const monedas = ["$", "€", "R$", "£", "S/", "₡", "Bs", "COP$", "CLP$", "ARS$"]
+    .map((m) => `<option value="${esc(m)}"${moneda === m ? " selected" : ""}>${esc(m)}</option>`)
+    .join("");
+
+  return `
+    <div class="bg-panel border border-line" style="padding:20px;display:flex;flex-direction:column;gap:18px">
+      <div style="display:flex;flex-direction:column;gap:2px">
+        <h3 class="font-display font-semibold text-[13.5px] text-cream">${esc(tr("config.idiomaSeccion"))}</h3>
+        <p class="text-muted text-[12px]">${esc(tr("config.idiomaAyuda"))}</p>
+      </div>
+
+      <label style="display:flex;flex-direction:column;gap:6px">
+        <span class="text-cream text-[12.5px] font-semibold">${esc(tr("config.idiomaBot"))}</span>
+        <select name="${SETTING_KEYS.botLanguage}" class="border border-line bg-bg text-cream" style="padding:9px 11px;font-size:13px">
+          ${heredado}${opciones}${espejo}
+        </select>
+        <span class="text-dim text-[11.5px]">${esc(tr("config.idiomaBotAyuda"))}${
+          isPro(env) ? "" : " " + esc(tr("config.idiomaBotEspejoPro"))
+        }</span>
+      </label>
+
+      <label style="display:flex;flex-direction:column;gap:6px">
+        <span class="text-cream text-[12.5px] font-semibold">${esc(tr("config.idiomaPanel"))}</span>
+        <select name="${SETTING_KEYS.panelLanguage}" class="border border-line bg-bg text-cream" style="padding:9px 11px;font-size:13px">
+          <option value=""${panel === "" ? " selected" : ""}>${esc(tr("config.idiomaHeredado"))}</option>
+          ${Object.entries(LOCALES_PANEL)
+            .map(([c, n]) => `<option value="${esc(c)}"${panel === c ? " selected" : ""}>${esc(n)}</option>`)
+            .join("")}
+        </select>
+        <span class="text-dim text-[11.5px]">${esc(tr("config.idiomaPanelAyuda"))}</span>
+      </label>
+
+      <label style="display:flex;flex-direction:column;gap:6px">
+        <span class="text-cream text-[12.5px] font-semibold">${esc(tr("config.moneda"))}</span>
+        <select name="${SETTING_KEYS.botCurrency}" class="border border-line bg-bg text-cream" style="padding:9px 11px;font-size:13px">
+          <option value=""${moneda === "" ? " selected" : ""}>${esc(tr("config.monedaSinEspecificar"))}</option>
+          ${monedas}
+        </select>
+        <span class="text-dim text-[11.5px]">${esc(tr("config.monedaAyuda"))}</span>
+      </label>
+    </div>`;
+}
+
 export function renderConfig(
   env: Env,
   settings: Record<string, string>,
   saved = false,
   llmTest?: string,
 ): string {
-  const cardGroups = CONTROL_LIST.map((c) => renderCardGroup(c, settings)).join("");
+  const tr = traductor(env);
+  const textos = textosControles(tr);
+  const cardGroups = CONTROL_LIST.map((c) => renderCardGroup(c, settings, textos[c.key])).join("");
 
   const savedBanner = saved
-    ? `<div style="border:1px solid var(--ok);background:rgba(127,183,126,.1);color:var(--ok);padding:10px 14px;font-size:12.5px;font-weight:600">Guardado ✓</div>`
+    ? `<div style="border:1px solid var(--ok);background:rgba(127,183,126,.1);color:var(--ok);padding:10px 14px;font-size:12.5px;font-weight:600">${esc(tr("comun.guardado"))}</div>`
     : "";
 
   const body = `
@@ -419,9 +578,16 @@ export function renderConfig(
       ${savedBanner}
 
       <div style="display:flex;flex-direction:column;gap:2px">
-        <h2 class="font-display font-semibold text-[15px] text-cream">Panel de control de ${esc(env.BUSINESS_NAME)}</h2>
-        <p class="text-muted text-[12.5px]">Ajuste cómo se comporta su bot. Los cambios se guardan al presionar el botón de abajo.</p>
+        <h2 class="font-display font-semibold text-[15px] text-cream">${esc(tr("config.panelTitulo"))} ${esc(env.BUSINESS_NAME)}</h2>
+        <p class="text-muted text-[12.5px]">${esc(tr("config.panelIntro"))}</p>
       </div>
+
+      <!-- Idioma y moneda — gratis; solo "espejar" es Pro.
+           Va PRIMERO a propósito: estaba al final y los dueños no la
+           encontraban ("no veo dónde se cambia el idioma", 29-jul-2026).
+           Además es la config más de fondo — decide en qué idioma lee el
+           dueño todo lo que sigue. -->
+      ${renderIdiomaSection(env, settings)}
 
       <!-- Card-based controls (tono, velocidad, estilo, cerebro, estado) -->
       <div class="bg-panel border border-line" style="padding:20px;display:flex;flex-direction:column;gap:22px">
@@ -432,53 +598,54 @@ export function renderConfig(
       ${isPro(env) ? renderSuperpoderesSection(env, settings) : ""}
 
       <!-- Modelo de IA (BYO provider/key/model) -->
-      ${renderLlmSection(settings, llmTest)}
+      ${renderLlmSection(settings, llmTest, tr)}
 
       <!-- Free-text settings -->
       <div class="bg-panel border border-line" style="padding:20px;display:flex;flex-direction:column;gap:18px">
         ${renderTextField({
           name: SETTING_KEYS.botName,
-          label: "Nombre del bot",
-          help: "Cómo se presenta su asistente con los clientes.",
+          label: esc(tr("config.botNombreLabel")),
+          help: esc(tr("config.botNombreAyuda")),
           value: settings[SETTING_KEYS.botName] ?? "",
-          placeholder: env.BOT_NAME ?? "Mi asistente",
+          placeholder: env.BOT_NAME ?? esc(tr("config.botNombrePlaceholder")),
         })}
 
         ${renderTextArea({
           name: SETTING_KEYS.businessContext,
-          label: "Información del negocio",
-          help: "Horarios, servicios, precios, ubicación. El bot responde con esto. Editable en vivo — se aplica al guardar, sin re-desplegar.",
+          label: esc(tr("config.negocioInfoLabel")),
+          help: esc(tr("config.negocioInfoAyuda")),
           // Pre-llenado: si el panel aún no tiene override, muestra lo que el
           // onboarding cargó en member/config.local (renderBusinessContext) para
           // que el miembro VEA y edite sus horarios aquí desde el día 1.
           value: settings[SETTING_KEYS.businessContext] || renderBusinessContext(),
-          placeholder: "Ej. Abrimos lunes a sábado de 9 a 7. Corte $150, barba $100. Estamos en Av. Reforma 123.",
+          placeholder: esc(tr("config.negocioInfoPlaceholder")),
           rows: 6,
         })}
 
         ${renderTextArea({
           name: SETTING_KEYS.systemPromptOverride,
-          label: "Instrucciones personalizadas",
-          help: "Personalidad o reglas especiales. Déjalo vacío para usar la configuración automática.",
+          label: esc(tr("config.instruccionesLabel")),
+          help: esc(tr("config.instruccionesAyuda")),
           value: settings[SETTING_KEYS.systemPromptOverride] ?? "",
-          placeholder: "Ej. Siempre ofrece agendar una cita al final.",
+          placeholder: esc(tr("config.instruccionesPlaceholder")),
           rows: 4,
         })}
 
         ${renderTextField({
           name: SETTING_KEYS.escalationKeywords,
-          label: "Palabras que piden un humano",
-          help: "Si el cliente escribe alguna, el bot avisa a una persona. Sepárelas con comas.",
+          label: esc(tr("config.escalacionLabel")),
+          help: esc(tr("config.escalacionAyuda")),
           value: settings[SETTING_KEYS.escalationKeywords] ?? "",
-          placeholder: "queja, reembolso, hablar con alguien",
+          placeholder: esc(tr("config.escalacionPlaceholder")),
         })}
       </div>
 
       <button type="submit" class="bigbtn font-display font-bold text-[13px] cursor-pointer"
               style="width:fit-content;background:var(--accent);border:1px solid var(--accent);color:#1a1206;box-shadow:4px 4px 0 var(--linelit);padding:13px 24px;display:flex;align-items:center;gap:9px">
-        <i data-lucide="check" width="16" height="16"></i> Guardar cambios
+        <i data-lucide="check" width="16" height="16"></i> ${esc(tr("comun.guardar"))}
       </button>
     </form>`;
 
-  return layout({ title: "Config", activeTab: "config", body, env });
+  const botName = settings[SETTING_KEYS.botName] || env.BOT_NAME;
+  return layout({ title: esc(tr("nav.config")), activeTab: "config", body, env, botName });
 }

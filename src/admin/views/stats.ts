@@ -1,4 +1,5 @@
-// Tab "Estadísticas" — métricas que le importan a un dueño de negocio, con
+// Tab esc(tr("stats.tituloVista")) — métricas que le importan a un dueño de negocio, con
+import { traductor, type Traductor } from "../i18n";
 // gráficos SVG server-rendered (cero librerías): actividad de 30 días, funnel
 // de conversión, heatmap de horas pico y los números que venden el bot
 // (horas ahorradas, costo por conversación / por lead).
@@ -20,12 +21,17 @@ function esc(s: string): string {
 
 // --- SVG area chart -------------------------------------------------------------
 
-function areaChart(points: { label: string; value: number }[], width = 640, height = 150): string {
+function areaChart(
+  points: { label: string; value: number }[],
+  width = 640,
+  height = 150,
+  tr: Traductor,
+): string {
   if (points.length === 0) {
     return `
     <div class="py-8 text-center">
-      <p class="text-[12.5px] text-dim">Aún no hay actividad para graficar.</p>
-      <p class="text-[11px] text-dim mt-1">Esta gráfica se llena sola en cuanto tu bot empiece a recibir mensajes.</p>
+      <p class="text-[12.5px] text-dim">${esc(tr("stats.graficaVaciaTitulo"))}</p>
+      <p class="text-[11px] text-dim mt-1">${esc(tr("stats.graficaVaciaAyuda"))}</p>
     </div>`;
   }
   const pad = 12;
@@ -54,11 +60,13 @@ function areaChart(points: { label: string; value: number }[], width = 640, heig
 
 // --- Heatmap día × hora -----------------------------------------------------------
 
-const DOW = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+function dowLabels(tr: Traductor): string[] {
+  return [esc(tr("stats.diaDomingo")), esc(tr("stats.diaLunes")), esc(tr("stats.diaMartes")), esc(tr("stats.diaMiercoles")), esc(tr("stats.diaJueves")), esc(tr("stats.diaViernes")), esc(tr("stats.diaSabado"))];
+}
 
-function heatmap(cells: Map<string, number>): string {
+function heatmap(cells: Map<string, number>, tr: Traductor): string {
   const max = Math.max(...cells.values(), 1);
-  const rows = DOW.map((name, dow) => {
+  const rows = dowLabels(tr).map((name, dow) => {
     const tds = Array.from({ length: 24 }, (_, hour) => {
       const n = cells.get(`${dow}:${hour}`) ?? 0;
       const alpha = n === 0 ? 0 : 0.12 + 0.8 * (n / max);
@@ -102,6 +110,7 @@ function funnel(stages: { label: string; value: number }[]): string {
 // --- Page -------------------------------------------------------------------------
 
 export async function renderStats(env: Env): Promise<string> {
+  const tr = traductor(env);
   const db = new Db(env.DB);
   const thirtyDays = Date.now() - 30 * 86_400_000;
 
@@ -189,51 +198,51 @@ export async function renderStats(env: Env): Promise<string> {
   const body = `
     <div class="flex flex-col gap-4" style="max-width:1080px">
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-        ${bigCard(`${savedHours.toFixed(1)}<span class="text-[16px] text-dim"> h</span>`, "⏱ Horas ahorradas", "mensajes atendidos × 2 min · 30 días", true)}
-        ${bigCard(costPerConv === null ? "—" : money(costPerConv), "Costo por conversación", "IA / conversaciones · 30 días")}
-        ${bigCard(`<span class="text-accent">${costPerLead === null ? "—" : money(costPerLead)}</span>`, "💰 Costo por lead", "IA / leads captados · 30 días")}
-        ${bigCard(`<span class="text-ok">${resolvedPct === null ? "—" : `${resolvedPct}%`}</span>`, "Resueltas sin humano", "según el análisis de IA · 30 días")}
+        ${bigCard(`${savedHours.toFixed(1)}<span class="text-[16px] text-dim"> h</span>`, esc(tr("stats.horasAhorradas")), esc(tr("stats.horasAhorradasDetalle")), true)}
+        ${bigCard(costPerConv === null ? "—" : money(costPerConv), esc(tr("stats.costoPorConversacion")), esc(tr("stats.costoPorConversacionDetalle")))}
+        ${bigCard(`<span class="text-accent">${costPerLead === null ? "—" : money(costPerLead)}</span>`, esc(tr("stats.costoPorLead")), esc(tr("stats.costoPorLeadDetalle")))}
+        ${bigCard(`<span class="text-ok">${resolvedPct === null ? "—" : `${resolvedPct}%`}</span>`, esc(tr("stats.resueltasSinHumano")), esc(tr("stats.resueltasSinHumanoDetalle")))}
       </div>
 
       <div class="card bg-panel border border-line p-[18px]">
-        <div class="font-display font-semibold text-[14px] mb-3">📈 Mensajes por día <span class="text-[10px] text-dim font-normal">(30 días)</span></div>
-        ${areaChart(byDay.map((d) => ({ label: d.day.slice(5), value: d.msgs })))}
+        <div class="font-display font-semibold text-[14px] mb-3">${esc(tr("stats.mensajesPorDia"))} <span class="text-[10px] text-dim font-normal">${esc(tr("stats.rangoTreintaDias"))}</span></div>
+        ${areaChart(byDay.map((d) => ({ label: d.day.slice(5), value: d.msgs })), 640, 150, tr)}
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-[14px]">
         <div class="card bg-panel border border-line p-[18px]">
-          <div class="font-display font-semibold text-[14px] mb-4">🎯 Funnel de conversión <span class="text-[10px] text-dim font-normal">(30 días)</span></div>
+          <div class="font-display font-semibold text-[14px] mb-4">${esc(tr("stats.funnelTitulo"))} <span class="text-[10px] text-dim font-normal">${esc(tr("stats.rangoTreintaDias"))}</span></div>
           <div class="flex flex-col gap-3">
             ${funnel([
-              { label: "Conversaciones", value: nConvs },
-              { label: "💰 Leads", value: nLeads },
-              { label: "Contactados", value: nContacted },
-              { label: "✅ Vendidos", value: nSold },
+              { label: esc(tr("stats.funnelConversaciones")), value: nConvs },
+              { label: esc(tr("stats.funnelLeads")), value: nLeads },
+              { label: esc(tr("stats.funnelContactados")), value: nContacted },
+              { label: esc(tr("stats.funnelVendidos")), value: nSold },
             ])}
           </div>
         </div>
         <div class="card bg-panel border border-line p-[18px]">
-          <div class="font-display font-semibold text-[14px] mb-4">🔥 Horas pico <span class="text-[10px] text-dim font-normal">(mensajes de clientes, 30 días)</span></div>
-          ${heatmap(heatCells)}
-          <p class="text-[10px] text-dim mt-2.5 leading-relaxed">Las horas fuera de tu horario son donde el bot es el único que contesta.</p>
+          <div class="font-display font-semibold text-[14px] mb-4">🔥 Horas pico <span class="text-[10px] text-dim font-normal">${esc(tr("stats.horasPicoDetalle"))}</span></div>
+          ${heatmap(heatCells, tr)}
+          <p class="text-[10px] text-dim mt-2.5 leading-relaxed">${esc(tr("stats.horasPicoAyuda"))}</p>
         </div>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-[14px]">
         <div class="card bg-panel border border-line p-[18px]">
-          <div class="font-display font-semibold text-[14px] mb-2.5">Por canal</div>
+          <div class="font-display font-semibold text-[14px] mb-2.5">${esc(tr("stats.porCanal"))}</div>
           <table class="w-full text-[12.5px]"><tbody>
-            ${channels.map((c) => `<tr style="border-top:1px solid var(--line)"><td class="py-2.5 text-cream">${esc(channelLabel(c.channel))}</td><td class="text-right text-muted text-[11px]">${c.n}</td></tr>`).join("") || `<tr><td class="py-3 text-dim text-[12.5px]">Aún sin datos — se llena con las conversaciones de tus clientes.</td></tr>`}
+            ${channels.map((c) => `<tr style="border-top:1px solid var(--line)"><td class="py-2.5 text-cream">${esc(channelLabel(c.channel))}</td><td class="text-right text-muted text-[11px]">${c.n}</td></tr>`).join("") || `<tr><td class="py-3 text-dim text-[12.5px]">${esc(tr("stats.porCanalVacio"))}</td></tr>`}
           </tbody></table>
         </div>
         <div class="card bg-panel border border-line p-[18px]">
-          <div class="font-display font-semibold text-[14px] mb-2.5">Tools más usadas</div>
+          <div class="font-display font-semibold text-[14px] mb-2.5">${esc(tr("stats.toolsMasUsadas"))}</div>
           <table class="w-full text-[12px]"><tbody>
-            ${tools.filter((t) => t.tool).map((t) => `<tr style="border-top:1px solid var(--line)"><td class="py-2.5 text-accent2">${esc(t.tool)}</td><td class="text-right text-muted text-[11px]">${t.n}</td></tr>`).join("") || `<tr><td class="py-3 text-dim text-[12.5px]">Aún sin tool calls registradas — aquí verás qué acciones usa tu bot más seguido.</td></tr>`}
+            ${tools.filter((t) => t.tool).map((t) => `<tr style="border-top:1px solid var(--line)"><td class="py-2.5 text-accent2">${esc(t.tool)}</td><td class="text-right text-muted text-[11px]">${t.n}</td></tr>`).join("") || `<tr><td class="py-3 text-dim text-[12.5px]">${esc(tr("stats.toolsMasUsadasVacio"))}</td></tr>`}
           </tbody></table>
         </div>
       </div>
     </div>`;
 
-  return layout({ title: "Estadísticas", activeTab: "stats", body, env });
+  return layout({ title: esc(tr("stats.tituloVista")), activeTab: "stats", body, env });
 }

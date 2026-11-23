@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { applyLanguage } from "./idioma";
 import type { Env } from "./env";
 import type { ChannelAdapter, IncomingMessage } from "./channels/shared";
 import { IgnoredUpdate } from "./channels/shared";
@@ -21,6 +22,7 @@ import { applyTier } from "./tier";
 import { isOwner, handleOwnerMessage } from "./owner/handler";
 import { purgeOldMessages } from "./crons/purgeOldMessages";
 import { reindexKb } from "./kb/reindex";
+import { widgetJs, widgetPreflight, webPoll, webSend } from "./web/rutas";
 import { analyzeConversations } from "./insights/analyzer";
 import { Db } from "./db/client";
 import { SettingsRepo, SETTING_KEYS } from "./db/settings";
@@ -50,6 +52,7 @@ let lastKnownOrigin: string | undefined;
 // var estático si D1 no responde.
 app.use("*", async (c, next) => {
   await applyTier(c.env);
+  await applyLanguage(c.env);
   await next();
 });
 
@@ -72,6 +75,7 @@ app.use("*", async (c, next) => {
   await next();
 });
 
+app.get("/", (c) => c.redirect("/admin", 302));
 app.get("/health", (c) => c.text("ok", 200));
 
 // ── Modo evento/masterclass ─────────────────────────────────────────────────
@@ -266,6 +270,15 @@ app.post("/demo/send", async (c) => {
   }
   return routeToAgent(c, webAdapter);
 });
+
+// ── CANAL WEB · el bot en el sitio del negocio ──────────────────────────────
+// Un canal más (ver src/web/): el visitante escribe desde el widget y entra al
+// MISMO pipeline que Telegram o WhatsApp. Se enciende con WEB_SITES.
+app.get("/widget.js", (c) => widgetJs(c));
+app.options("/web/send", (c) => widgetPreflight(c));
+app.options("/web/poll", (c) => widgetPreflight(c));
+app.post("/web/send", (c) => webSend(c, () => routeToAgent(c, webAdapter)));
+app.get("/web/poll", (c) => webPoll(c));
 
 app.post("/webhooks/telegram", (c) => routeToAgent(c, telegramAdapter));
 app.post("/webhooks/manychat", (c) => routeToAgent(c, manychatAdapter));
@@ -471,8 +484,17 @@ export default {
   fetch: (request: Request, env: Env, ctx: ExecutionContext) =>
     app.fetch(request, env, ctx),
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    // Cron dedicado del aviso de precio: hace SOLO eso y se sale (un tick extra
+    // no debe disparar followups/watchdog fuera de su cadencia normal).
+    if (event.cron === "9,24,39 5 27 7 *") {
+      const { runAvisosProgramados } = await import("./crons/avisoPrecio");
+      await runAvisosProgramados(env).catch((e) => console.error("aviso:", e));
+      return;
+    }
+
     // Tier efectivo también en el cron (followups/analyzer/alertas usan isPro).
     await applyTier(env);
+    await applyLanguage(env);
     // Nudge de deadline del evento (cron "*/10 * * * *" en instancias con modo
     // masterclass): manda el "quedan 2 horas de bonos" a quien escribió durante
     // la clase. Fuera de la ventana regresa al instante; en instancias sin
@@ -507,6 +529,11 @@ export default {
     // despertarlo en la noche.
     const { checkBotHealth } = await import("./watchdog");
     await checkBotHealth(env).catch((e) => console.error("watchdog:", e));
+
+    // Avisos programados one-shot (ej. "sube el precio en 30 min"). No hacen
+    // nada fuera de su ventana; el claim en template_sends evita duplicados.
+    const { runAvisosProgramados } = await import("./crons/avisoPrecio");
+    await runAvisosProgramados(env).catch((e) => console.error("aviso:", e));
 
     // Los trabajos nocturnos SOLO corren en el tick diario (3am UTC) — el tick
     // de cada 10 min del modo evento no debe purgar/analizar 144 veces al día.

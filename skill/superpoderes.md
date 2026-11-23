@@ -105,22 +105,46 @@ Verifica el canal del dueño para las alertas de baja calificación (solo en mod
 con número). Las respuestas (rating y/o comentario) se guardan y el dueño las lee
 en la tab **Reseñas** de su panel — dile que ahí las verá.
 
-### 10. Recupera no-shows — `reengage_cold_leads` (+ plantilla) · **toggle + entrevista si usa WhatsApp**
-Reengancha leads calientes que se enfriaron por días (ventana 2-7 días). Enciéndelo:
-`INSERT ... ('reengage_cold_leads', '1', ...)`.
-- En **Telegram** funciona siempre.
-- En **WhatsApp fuera de 24h** necesita una **plantilla HSM aprobada** (con `{{1}}` = nombre
-  del cliente). **Entrevista**: pregúntale por qué método atiende WhatsApp — hay dos y la
-  plantilla se configura distinto:
-  - **Cloud API oficial de Meta** (canal `whatsapp`): la plantilla se referencia por
-    **nombre + idioma**. Pídele el nombre de su plantilla aprobada en WhatsApp Manager y el
-    idioma (`es`, `es_MX`, `en_US`…) y guárdalos:
-    `INSERT ... ('reengage_template_name', 'reenganche_lead', ...), ('reengage_template_lang', 'es', ...)`.
-  - **Twilio (BSP)** (canal `twilio`): la plantilla es un **Content SID** (`HX…`):
-    `INSERT ... ('reengage_template_sid', 'HX...', ...)`.
-  El dueño también configura esto sin comando en el panel → tab **Plantillas** (detecta su
-  método y muestra el campo correcto). Si no usa WhatsApp o no tiene plantilla, déjalo así
-  (solo reengancha dentro de la ventana / en Telegram).
+### 10. Recupera no-shows — `reengage_cold_leads` (+ plantilla) · **PREGUNTA ANTES de encender**
+
+**No lo enciendas de golpe.** Este superpoder solo entrega en 3 caminos y depende del canal
+del dueño. Primero explícale cómo funciona, luego pregúntale su método, y hasta entonces
+configúralo. Si lo prendes sin plantilla en WhatsApp, no manda nada.
+
+**Cómo funciona (explícaselo así, en corto):**
+> "Es el **segundo y último toque**. El Cazador escribe a las pocas horas, cuando WhatsApp
+> todavía deja mandar mensajes libres. Este entra **2 a 7 días después**, cuando el cliente
+> ya se enfrió — y ahí WhatsApp **ya cerró la ventana de 24 horas**: fuera de ella solo deja
+> mandar **plantillas aprobadas**, no texto libre. Por eso este necesita una plantilla y el
+> Cazador no. Va una sola vez por cliente, nunca insiste dos."
+
+**PREGUNTA OBLIGATORIA — una por mensaje:**
+> "¿Por dónde atiendes? 1) Telegram · 2) WhatsApp con la API oficial de Meta ·
+> 3) WhatsApp con Twilio"
+
+Según lo que conteste:
+
+- **1 · Telegram** — no hay ventana de 24h, así que funciona con texto libre y **no necesita
+  nada más**. Solo enciéndelo:
+  `INSERT ... ('reengage_cold_leads', '1', ...)`.
+- **2 · WhatsApp Cloud API oficial** (canal `whatsapp`) — la plantilla se referencia por
+  **nombre + idioma**. Pídele el nombre de su plantilla aprobada en WhatsApp Manager (con
+  `{{1}}` = nombre del cliente) y el idioma (`es`, `es_MX`, `en_US`…):
+  `INSERT ... ('reengage_template_name', 'reenganche_lead', ...), ('reengage_template_lang', 'es', ...)`.
+- **3 · WhatsApp con Twilio** (canal `twilio`) — la plantilla es un **Content SID** (`HX…`):
+  `INSERT ... ('reengage_template_sid', 'HX...', ...)`.
+
+**⛔ Con qué NO funciona (dilo claro, no lo enciendas a medias):**
+- **ManyChat** y **Messenger** — no están soportados para el segundo toque. Messenger no usa
+  plantillas HSM (usa *message tags*), y un ID de ManyChat/Messenger no es un número de
+  WhatsApp. Si el dueño atiende solo por ahí, **dile la verdad**: "este superpoder todavía no
+  cubre tu canal; el Cazador de ventas sí te sirve porque escribe dentro de las primeras
+  horas". No lo enciendas.
+
+**Si usa WhatsApp pero aún no tiene plantilla aprobada:** déjalo apagado y explícale que
+primero tiene que crearla y que Meta se la apruebe (tarda de minutos a horas). Cuando la
+tenga, vuelve y guárdala. También puede hacerlo sin comandos desde el panel → tab
+**Plantillas** (detecta su método y muestra el campo correcto).
 
 ### 11. Pide reseñas — `review_requests` + `review_url` · **toggle + entrevista OBLIGATORIA**
 Tras una buena atención, invita a dejar reseña en Google (solo a quien quedó contento).
@@ -132,20 +156,34 @@ Tras una buena atención, invita a dejar reseña en Google (solo a quien quedó 
 3. Enciende: `INSERT ... ('review_requests', '1', ...)`.
 Sin `review_url`, NO lo enciendas (no serviría).
 
-### 12. Cobros por WhatsApp — `payments_enabled` + secret `STRIPE_SECRET_KEY` · **toggle + entrevista OBLIGATORIA (Stripe)**
-El bot manda un link de pago de Stripe y te avisa cuando pagan. **Necesita conectar el
-Stripe del usuario.** Flujo:
-1. **Entrevista**: "¿Ya tienes cuenta de Stripe? Voy a necesitar tu **llave secreta**
-   (empieza con `sk_live_…` o `sk_test_…`, la sacas de dashboard.stripe.com →
-   Desarrolladores → Claves API)." Recuérdale: **pégala en la terminal cuando yo te lo
-   pida, no en el chat** (pero si la pega en el chat, adviértele y tú la guardas por stdin).
-2. Guarda el secret: `wrangler secret put STRIPE_SECRET_KEY` (por stdin).
-3. Enciende el cobro: `INSERT ... ('payments_enabled', '1', ...)`.
-4. (Opcional) Para que Stripe confirme los pagos en automático, configura el webhook
-   `STRIPE_WEBHOOK_SECRET` apuntando a `<tu-worker>/webhooks/stripe` — ofrécelo como
-   siguiente paso.
-5. Haz una **prueba**: pídele al bot que genere un link de cobro de $10 y confírmale que
-   sale bien.
+### 12. Cobros por WhatsApp — `payments_enabled` · **DOS métodos · pregunta cuál PRIMERO**
+El bot manda un link de pago y te avisa cuando pagan. Hay **dos formas de conectarlo** —
+**pregúntale al usuario cuál quiere ANTES de configurar** y haz solo esa:
+
+**PREGUNTA OBLIGATORIA:** *"¿Cómo quieres cobrar? (a) Stripe nativo — pones tu llave
+secreta de Stripe, o (b) vía Composio — conectas Stripe u otra pasarela (PayPal, Mercado
+Pago…) en tu cuenta de Composio y el bot cobra con esa tool."*
+
+**Opción A · Stripe nativo** (secret `STRIPE_SECRET_KEY`):
+1. Entrevista: "Voy a necesitar tu **llave secreta** de Stripe (`sk_live_…` o `sk_test_…`,
+   de dashboard.stripe.com → Desarrolladores → Claves API). **Pégala en la terminal cuando
+   te lo pida, no en el chat**" (si la pega en el chat, adviértele y guárdala por stdin).
+2. `wrangler secret put STRIPE_SECRET_KEY` (por stdin).
+3. (Opcional) Webhook `STRIPE_WEBHOOK_SECRET` → `<tu-worker>/webhooks/stripe` para que
+   Stripe confirme los pagos solo — ofrécelo como siguiente paso.
+
+**Opción B · vía Composio** (sin llaves aquí):
+1. Verifica que Composio esté conectado (secret `COMPOSIO_API_KEY` — si no, sigue el skill
+   `/conexiones-composio` primero) y que el usuario haya conectado su pasarela (Stripe,
+   PayPal, Mercado Pago…) en su cuenta de Composio.
+2. No hay secret de Stripe que poner: el bot auto-descubre la tool de pago de Composio y la
+   usa para generar el cobro. Confírmale qué pasarela quedó conectada.
+   > Nota: los cobros hechos por Composio no se registran en la tabla del panel (esa solo
+   > trackea el flujo nativo de Stripe) — díselo si le importa el historial en el dashboard.
+
+**Para ambos:**
+- Enciende el cobro: `INSERT ... ('payments_enabled', '1', ...)`.
+- **Prueba**: pídele al bot que genere un link de cobro de $10 y confirma que sale bien.
 
 ---
 

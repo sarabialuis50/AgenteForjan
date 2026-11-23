@@ -1,6 +1,6 @@
 {
   "name": "horizontes-bot-template",
-  "version": "1.0.33",
+  "version": "1.0.40",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,24 +18,23 @@
     "eval": "tsx scripts/eval-bot-live.ts"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.23",
-    "@ai-sdk/google": "^4.0.26",
-    "@ai-sdk/openai": "^4.0.22",
-    "@ai-sdk/xai": "^4.0.20",
-    "@anthropic-ai/sdk": "^0.115.0",
-    "agents": "^0.20.1",
-    "ai": "^7.0.40",
-    "hono": "^4.12.32",
-    "pdfjs-dist": "4.0.379",
-    "resend": "^6.18.1",
-    "zod": "^4.4.3"
+    "@ai-sdk/anthropic": "^3.0.0",
+    "@ai-sdk/google": "^3.0.99",
+    "@ai-sdk/openai": "^3.0.68",
+    "@ai-sdk/xai": "^3.0.106",
+    "@anthropic-ai/sdk": "^0.90.0",
+    "agents": "^0.1.0",
+    "ai": "^6.0.0",
+    "hono": "^4.10.0",
+    "resend": "^6.12.0",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "latest",
     "@types/node": "latest",
     "miniflare": "latest",
     "tsx": "latest",
-    "typescript": "^7.0.2",
+    "typescript": "^5",
     "vitest": "latest",
     "wrangler": "latest"
   }

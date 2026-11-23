@@ -12,6 +12,8 @@
  * middleware that has access to `c.env` rather than at module-init time.
  */
 import { parsePeerBots } from "./projects";
+import { applyPanelLanguage, bustIdiomaCache, esCodigoValido } from "../idioma";
+import { esLocalePanel, traductor } from "./i18n";
 import { Hono } from "hono";
 import { generateText } from "ai";
 import { createModel } from "../llm/provider";
@@ -27,7 +29,6 @@ import {
   renderInbox,
   renderInboxList,
   renderThreadLive,
-  renderThreadMessages,
   renderSuggestionBox,
 } from "./views/conversations";
 import { pickAdapter } from "../replies/sender";
@@ -38,7 +39,6 @@ import { analyzeConversations } from "../insights/analyzer";
 import { renderAgentePage, renderAgenteCanvas, renderNodeModal, toggleTool, toastOob, currentGlobalSystemPrompt } from "./views/agente";
 import { renderKbList, renderKbEditor } from "./views/kb";
 import { KbDocsRepo, indexDoc, removeDocVectors, reindexAll, MAX_DOC_CHARS } from "../kb/docs";
-import { extractTextFromPdf } from "../kb/pdf";
 import { renderMejoras } from "./views/mejoras";
 import { runFlywheel, getLessons, saveLessons } from "../flywheel/detect";
 import { applySuggestion, dismissSuggestion } from "../flywheel/apply";
@@ -87,6 +87,13 @@ const PRO_GATE: Array<[string, string]> = [
   ["/admin/reviews", "Reseñas"],
   ["/admin/report", "Reportes"],
 ];
+// El idioma del panel se resuelve UNA vez por petición y queda en env; las
+// vistas lo leen con traductor(env) sin volver a pegarle a D1.
+adminApp.use("*", async (c, next) => {
+  await applyPanelLanguage(c.env);
+  return next();
+});
+
 adminApp.use("*", async (c, next) => {
   if (isPro(c.env)) return next();
   const path = c.req.path;
@@ -168,20 +175,10 @@ adminApp.get("/kb/:id/edit", async (c) => {
 
 // Save = persist in D1 + index into Vectorize immediately (stale vectors for
 // the doc are blanket-deleted first), so searchKb uses it on the next message.
-// También soporta subir un PDF: si se adjunta un archivo .pdf, se extrae el
-// texto automáticamente y se usa como contenido.
 adminApp.post("/kb/save", async (c) => {
   const form = await c.req.formData();
   const title = String(form.get("title") ?? "").trim().slice(0, 200);
-  let content = String(form.get("content") ?? "").trim().slice(0, MAX_DOC_CHARS);
-  const pdfFile = form.get("pdf");
-
-  if (pdfFile && typeof pdfFile !== "string" && pdfFile.size > 0) {
-    const buf = await pdfFile.arrayBuffer();
-    const extracted = await extractTextFromPdf(buf);
-    if (extracted) content = extracted.slice(0, MAX_DOC_CHARS);
-  }
-
+  const content = String(form.get("content") ?? "").trim().slice(0, MAX_DOC_CHARS);
   if (!title || !content) return c.redirect("/admin/kb");
 
   const id = String(form.get("id") ?? "").trim() || crypto.randomUUID();
@@ -264,6 +261,14 @@ adminApp.post("/mejoras/autonomy", async (c) => {
   return c.redirect("/admin/mejoras");
 });
 
+// MODO BOOST: switch on/off desde el overview. Flip del setting y de vuelta.
+adminApp.post("/boost", async (c) => {
+  const repo = new SettingsRepo(new Db(c.env.DB));
+  const cur = await repo.get(SETTING_KEYS.boostMode);
+  await repo.set(SETTING_KEYS.boostMode, cur === "on" ? "off" : "on");
+  return c.redirect("/admin");
+});
+
 // Remove one lesson from the prompt (the ✕ next to each active lesson).
 adminApp.post("/mejoras/lessons/remove", async (c) => {
   const form = await c.req.formData();
@@ -296,13 +301,8 @@ adminApp.get("/conversations/list-fragment", async (c) =>
   ),
 );
 
-adminApp.get("/conversations/thread/:id", async (c) => {
-  const { header, msgs } = await renderThreadLive(c.env, c.req.param("id"));
-  return c.html(header + msgs);
-});
-
-adminApp.get("/conversations/thread-msgs/:id", async (c) =>
-  c.html(await renderThreadMessages(c.env, c.req.param("id"))),
+adminApp.get("/conversations/thread/:id", async (c) =>
+  c.html(await renderThreadLive(c.env, c.req.param("id"))),
 );
 
 // Old detail URLs (linked from Insights, notifications, etc.) → inbox selection.
@@ -576,7 +576,7 @@ adminApp.post("/config/llm-test", async (c) => {
     const r = await generateText({
       model,
       prompt: "Responde únicamente: ok",
-      maxOutputTokens: 8,
+      maxOutputTokens: 32,
     });
     const okText = r.text.trim().slice(0, 20) || "ok";
     return c.redirect(
@@ -614,6 +614,30 @@ adminApp.post("/config", async (c) => {
     const raw = form.get(key);
     if (raw === null) continue;
     await repo.set(key, String(raw).trim());
+  }
+
+  // Idioma y moneda. Se validan contra la lista real: si alguien manda un valor
+  // que no existe, se guarda vacío y el bot se queda con el de su instalación —
+  // nunca con un idioma inventado que lo dejaría hablando raro.
+  const idiomaPedido = form.get(SETTING_KEYS.botLanguage);
+  if (idiomaPedido !== null) {
+    const v = String(idiomaPedido).trim();
+    const valido = v === "" || v === "espejo" || esCodigoValido(v);
+    await repo.set(SETTING_KEYS.botLanguage, valido ? v : "");
+    // El caché vive por isolate y dura 30s: sin esto el dueño guarda, prueba
+    // enseguida y parece que no funcionó.
+    bustIdiomaCache();
+  }
+  const panelPedido = form.get(SETTING_KEYS.panelLanguage);
+  if (panelPedido !== null) {
+    const v = String(panelPedido).trim();
+    await repo.set(SETTING_KEYS.panelLanguage, v === "" || esLocalePanel(v) ? v : "");
+  }
+  const monedaPedida = form.get(SETTING_KEYS.botCurrency);
+  if (monedaPedida !== null) {
+    // Solo el símbolo: 8 caracteres alcanzan para "COP$" y cortan cualquier
+    // intento de meter texto dentro del prompt.
+    await repo.set(SETTING_KEYS.botCurrency, String(monedaPedida).trim().slice(0, 8));
   }
 
   // BYO-LLM: proveedor, modelo y API key (helper compartido con /config/llm-test).
@@ -704,21 +728,34 @@ async function takeoverMs(env: Env): Promise<number> {
   return min <= 0 ? MANUAL_RESUME_MS : min * 60_000;
 }
 
+// Duraciones que el dueño puede elegir AL pausar una conversación puntual (como
+// ManyChat). "0" = hasta reactivar. Cualquier otro valor no listado cae al
+// default global (takeoverMs). El selector vive en el header del hilo.
+const PAUSE_CHOICES_MIN = new Set([30, 60, 180, 480, 0]);
+async function pauseDurationMs(env: Env, raw: string | null): Promise<number> {
+  if (raw == null || raw === "") return takeoverMs(env); // sin elección → config global
+  const min = parseInt(raw, 10);
+  if (!Number.isFinite(min) || !PAUSE_CHOICES_MIN.has(min)) return takeoverMs(env);
+  return min <= 0 ? MANUAL_RESUME_MS : min * 60_000;
+}
+
 // Reply AS A HUMAN from the dashboard: sends through the conversation's channel
 // adapter (Twilio/Telegram/Meta/ManyChat), persists the message as role=owner,
-// and pauses the bot (owner takeover — same behavior as isOwnerMessage in the
-// agent). Returns a status line for #send-status plus an out-of-band swap that
+// and pauses the bot for takeoverMs() (real owner takeover). Esta es la ÚNICA
+// vía de pausa por intervención — el flag isOwnerMessage del agente ya no pausa
+// (solo marcaba al dueño probando por Telegram; ver nota en agent.ts).
+// Returns a status line for #send-status plus an out-of-band swap that
 // refreshes #thread-live instantly. X-Sent: 1 tells the composer to reset.
 adminApp.post("/conversations/:id/reply", async (c) => {
   const id = c.req.param("id");
   const form = await c.req.formData().catch(() => null);
   const text = String(form?.get("text") ?? "").trim();
-  if (!text) return c.html(`<span class="text-stone-400">Escribe un mensaje primero.</span>`);
+  if (!text) return c.html(`<span class="text-stone-400">${traductor(c.env)("inbox.escribeMensajePrimero")}</span>`);
 
   const db = new Db(c.env.DB);
   const convs = new ConversationsRepo(db);
   const conv = await convs.getById(id);
-  if (!conv) return c.html(`<span class="text-red-600">✗ Conversación no encontrada.</span>`);
+  if (!conv) return c.html(`<span class="text-red-600">${traductor(c.env)("inbox.conversacionNoEncontrada")}</span>`);
 
   try {
     const adapter = pickAdapter(conv.channel as ChannelId);
@@ -745,7 +782,7 @@ adminApp.post("/conversations/:id/reply", async (c) => {
   c.header("X-Sent", "1");
   return c.html(
     `<span class="text-emerald-600">✓ Enviado por ${escapeHtml(channelLabel(conv.channel))}</span>` +
-      `<div id="thread-msgs" hx-swap-oob="innerHTML">${await renderThreadMessages(c.env, id)}</div>`,
+      `<div id="thread-live" hx-swap-oob="innerHTML">${await renderThreadLive(c.env, id)}</div>`,
   );
 });
 
@@ -754,10 +791,12 @@ adminApp.post("/conversations/:id/reply", async (c) => {
 adminApp.post("/conversations/:id/pause", async (c) => {
   const id = c.req.param("id");
   const convs = new ConversationsRepo(new Db(c.env.DB));
-  await convs.setPausedUntil(id, Date.now() + (await takeoverMs(c.env)));
-  return c.html(
-    `<div id="thread-msgs" hx-swap-oob="innerHTML">${await renderThreadMessages(c.env, id)}</div>`,
-  );
+  // El dueño elige cuánto pausar ESTA conversación (form "minutes"). Sin
+  // elección, cae a su config global. Tolera body vacío (formData() throws).
+  const form = await c.req.formData().catch(() => null);
+  const ms = await pauseDurationMs(c.env, form ? String(form.get("minutes") ?? "") : null);
+  await convs.setPausedUntil(id, Date.now() + ms);
+  return c.html(await renderThreadLive(c.env, id));
 });
 
 // Return a paused conversation back to the bot. Clears paused_until AND appends

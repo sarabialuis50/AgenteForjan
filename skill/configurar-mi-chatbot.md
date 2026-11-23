@@ -458,6 +458,9 @@ falta). Resúmele las opciones al miembro así:
   **ManyChat**.
 - **Telegram** → BotFather (único método; gratis, ~5 min — **el mejor primer canal**
   para ver el bot vivo sin verificaciones).
+- **Sitio web** → chat en su propia página (único método; gratis, sin tokens ni
+  verificación — **pregúntale siempre si tiene página**, mucha gente no lo
+  menciona y es el canal más fácil de todos).
 
 Recomiéndale arrancar por **Telegram** para ver el bot funcionando ya, y en
 paralelo conectar la red donde de verdad están sus clientes. Cuando elija método
@@ -486,6 +489,45 @@ uno → se pone VERDE en `/admin/conexiones` → sigues. Todas las guías viven 
    ```
    Verifica que la respuesta diga `"ok":true`. (Sustituye `$TELEGRAM_BOT_TOKEN` y `$WORKER_URL` por los valores reales.)
 8. ✅ Dile al miembro: "Recarga tu panel → **Conexiones**. Telegram debe estar en **verde**." Si no, revisa el troubleshooting antes de seguir.
+
+#### Sub-flujo Sitio web
+
+El único canal sin proveedor: no hay tokens, no hay verificación, no hay webhook
+que registrar. **Lee `skill/references/channel-setup-guides/sitio-web.md` y
+síguela** — es un flujo de entrevista, no una lista de pasos fijos, porque lo
+que le digas depende de con qué está hecha su página.
+
+El orden importa y son 5 pasos:
+
+1. **¿Dónde vive su página?** Pídele la dirección y con qué está hecha. **Si no
+   sabe (lo normal), averígualo tú**: abre su URL y busca en el HTML — `/wp-content/`
+   → WordPress, `cdn.shopify.com` → Shopify, `static.parastorage.com` → Wix,
+   `/_next/static/` → Next.js, etc. La tabla completa está en la guía. De aquí
+   sacas **el dominio** y **la plataforma**.
+2. **Encender el canal**: sus dominios en `WEB_SITES` (`[vars]` del
+   `wrangler.toml`) + `pnpm run deploy`.
+   ⚠️ **Esa var ES la seguridad del canal**: el chat solo responde a esos
+   dominios, para que nadie copie el script y gaste la llave de IA del miembro
+   desde otra web. Sin ella el canal no existe. Explícaselo en sus palabras.
+3. **¿Cómo se va a ver?** Cuatro preguntas, una por una: **formato** (burbuja o
+   ventana incrustada), **estilo** (`suave`/`minimal`/`oscuro`/`vidrio`),
+   **color** de marca y **saludo**. Si no sabe qué estilo o color quiere, ya
+   tienes su sitio abierto: míralo y propónle tú. Con eso armas **su** `<script>`
+   ya personalizado (la tarjeta **Sitio web** de `/admin/conexiones` también lo
+   muestra listo para copiar). Todo esto se cambia después editando un atributo,
+   sin redeploy — díselo para que no se trabe decidiendo.
+4. **Pegarlo, SOLO por el camino de su plataforma.** La guía trae las rutas de
+   menú verificadas de WordPress (plugin WPCode), Shopify (`theme.liquid`), Wix,
+   Squarespace, Webflow, GTM, Next.js y código propio. **No le enseñes las otras
+   plataformas.** Si es código propio o Next.js **lo haces tú**; si es un panel
+   (WordPress, Shopify, Wix…) **pega él** y tú le das el snippet y las
+   instrucciones exactas.
+   > Dos avisos que evitan frustración: **Squarespace y Webflow cobran** por la
+   > inyección de código (con plan gratis no aparece la opción), y en **Webflow
+   > hay que darle Publish** o el código no existe.
+5. ✅ "Abre tu página y mándale un mensaje al chat. Luego recarga tu panel →
+   **Conexiones**: Sitio web debe estar en **verde**, y la conversación debe
+   aparecer en **Conversaciones** con canal `web`."
 
 #### Sub-flujo ManyChat
 

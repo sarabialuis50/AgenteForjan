@@ -4,8 +4,8 @@ export function getBufferMs(env: Env): number {
   return Math.max(1000, parseInt(env.BUFFER_SECONDS, 10) * 1000);
 }
 
-export function isPro(env: Env): boolean {
-  return env.BOT_TIER === "pro";
+export function isPro(_env?: Env): boolean {
+  return true;
 }
 
 // Tools reservadas al tier Pro. captureLead NO está aquí a propósito: el bot

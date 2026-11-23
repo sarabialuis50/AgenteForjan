@@ -6,10 +6,13 @@
 > y recién entonces abres la guía específica del método. No decidas por él sin
 > explicarle el trade-off — la decisión es del dueño del negocio.
 
-El bot recibe mensajes por **4 puertas** (webhooks ya desplegados en su Worker):
-`/webhooks/telegram`, `/webhooks/twilio`, `/webhooks/meta`, `/webhooks/manychat`,
-`/webhooks/whatsapp` (WhatsApp Cloud API oficial).
-Cada red social se puede conectar por una de estas puertas. Un mismo canal (ej.
+El bot recibe mensajes por **cinco puertas** ya desplegadas en su Worker: los
+webhooks `/webhooks/telegram`, `/webhooks/twilio`, `/webhooks/meta`,
+`/webhooks/manychat` y `/webhooks/whatsapp` (WhatsApp Cloud API oficial), más el
+**sitio web del negocio**, que no usa webhook porque no hay proveedor de por
+medio: el navegador del visitante habla directo con el Worker.
+
+Cada red se puede conectar por una de estas puertas. Un mismo canal (ej.
 Instagram) tiene **más de un método**; tu trabajo es que el miembro elija el que
 le conviene.
 
@@ -23,11 +26,14 @@ le conviene.
 | **Instagram DMs** | Meta oficial · ManyChat | `/webhooks/meta` · `/webhooks/manychat` | Meta: `META_PAGE_ACCESS_TOKEN`+`META_VERIFY_TOKEN`+`META_APP_SECRET` — ManyChat: `MANYCHAT_API_KEY` |
 | **Facebook Messenger** | Meta oficial · ManyChat | `/webhooks/meta` · `/webhooks/manychat` | igual que Instagram Meta oficial |
 | **Telegram** | BotFather (único) | `/webhooks/telegram` | `TELEGRAM_BOT_TOKEN` |
+| **Sitio web** | Chat en su propia página (único) | `/widget.js` + `/web/send` | ninguna: solo la var `WEB_SITES` con sus dominios |
 
 > **Recomendación de arranque para no técnicos:** empezar por **Telegram** (5 min,
 > gratis, sin verificaciones) para ver el bot vivo de inmediato, y en paralelo
 > conectar la red donde de verdad están sus clientes (casi siempre WhatsApp o
-> Instagram).
+> Instagram). **Si el negocio ya tiene página web, el sitio web es igual de
+> rápido que Telegram y le sirve al cliente de verdad** — pregúntale si tiene
+> página antes de dar por hecho que no.
 
 > **Antes de explicarle las opciones al miembro**, ten clara esta distinción para
 > no confundirlo tú mismo: el **número de prueba o real de la Cloud API es el
@@ -119,6 +125,33 @@ miembro quiere las dos, se configuran juntas en `meta-oficial.md`.
 BotFather. Gratis, sin verificaciones, ~5 min. Es el mejor "primer canal" para
 que el miembro vea el bot funcionando antes de pelear con WhatsApp/Meta. Guía en
 el sub-flujo de `configurar-mi-chatbot.md` (Paso 3.1).
+
+---
+
+## Sitio web — método único
+El chat en la página del negocio. **Sin proveedor, sin tokens, sin
+verificación**: pones sus dominios en `WEB_SITES` y él pega un `<script>` antes
+de `</body>`. Es el canal más barato de conectar y el único donde el visitante
+ya está mirando el negocio cuando escribe.
+
+**No es un método único de un solo camino: es una entrevista.** Lo primero que
+preguntas es **con qué está hecha su página**, porque de eso depende TODO lo que
+le digas después — y si no sabe, lo averiguas tú mirando su HTML (`/wp-content/`
+→ WordPress, `cdn.shopify.com` → Shopify, `/_next/static/` → Next.js…). Luego le
+preguntas **formato** (burbuja flotante vs ventana incrustada), **estilo** (uno
+de cuatro), **color** y **saludo**, y recién entonces le armas su `<script>` ya
+personalizado y le enseñas **solo** la ruta de menú de su plataforma.
+
+Dos cosas que decides tú, no él:
+- **Ventana solo si el HTML es tocable** (código propio, Next.js). En un
+  WordPress o Shopify ajeno, burbuja.
+- **Si no sabe qué estilo o color quiere**, ya tienes su sitio abierto: míralo y
+  propónle. Fondo claro → `suave`; corporativo → `minimal`; negro → `oscuro`;
+  foto o degradado → `vidrio`.
+
+Nada de esto necesita redeploy: son atributos del `<script>`.
+Guía detallada, con las rutas de menú verificadas de cada plataforma:
+`sitio-web.md`.
 
 ---
 

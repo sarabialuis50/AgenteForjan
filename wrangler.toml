@@ -53,7 +53,7 @@ BOT_NICHE = "generico"  # el CLI lo reescribe al giro instalado (restaurante, ca
 BUFFER_SECONDS = "15"
 # Se llena solo: `forjabot pair` escribe aquí la URL real del worker tras el deploy;
 # y en runtime el bot cae a su propio origin si está vacío (sin edición manual).
-DASHBOARD_BASE_URL = "https://forja-starter-603ddd.sarabialuis50.workers.dev"
+DASHBOARD_BASE_URL = "https://agente.techsarb.com"
 
 # Secrets (set with `wrangler secret put <NAME>` — never commit values):
 #   ANTHROPIC_API_KEY          required — Claude API

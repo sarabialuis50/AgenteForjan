@@ -46,14 +46,33 @@ Puedes configurar más de uno. Telegram + email juntos es lo más robusto.
 
 ## PASO 2 — Cuánto se pausa el bot cuando tomas el control
 Cuando le respondes a un cliente desde el panel (o pausas ese chat), el bot se queda
-callado AHÍ por un rato para que tú lo atiendas sin que el bot te pise. Eso es configurable:
+callado AHÍ por un rato para que tú lo atiendas sin que el bot te pise.
 
-- **Desde el panel**: Configuración → tarjeta **"Cuando tomas el control"** → elige
-  **1 hora** (lo normal) · **3 horas** · **Hasta que reanude**.
-- **O directo** (setting `takeover_minutes` en D1): minutos (`30`, `60`, `180`) o **`0` =
-  no vuelve hasta que le des «Reanudar»**. Vacío = 60.
+- **Al pausar un chat puntual** (panel → Conversaciones → **«Pausar bot aquí»**) eliges la
+  duración SOLO para ese chat, como en ManyChat: **30 min · 1 hora · 3 horas · 8 horas ·
+  Hasta que reactive**. Reanudas antes cuando quieras con **«Devolver al bot»**.
+- **El default global** (cuando respondes sin elegir duración) se configura en
+  Configuración → tarjeta **"Cuando tomas el control"**, o con el setting `takeover_minutes`
+  en D1: minutos (`30`, `60`, `180`) o **`0` = no vuelve hasta que reanudes**. Vacío = 60.
 
 Pregúntale al dueño cómo lo prefiere y déjalo puesto.
+
+## Pausar o reanudar un chat TÚ MISMO (paridad con el panel)
+Todo lo que el dueño hace con los botones del panel, TÚ lo puedes hacer por su D1 — si te
+pide *"pausa el chat con Juan una hora"* o *"reactiva a ese cliente"*, no lo mandes al panel:
+hazlo. La conversación se identifica por el número/usuario del cliente (`channel_user_id`).
+El nombre de la D1 está en el `wrangler.toml` del bot (`<DB>` abajo).
+
+- **Pausar N minutos** — timestamp en ms = ahora + N·60000. En bash: `AHORA=$(( $(date +%s) * 1000 ))`.
+  ```
+  wrangler d1 execute <DB> --remote --command \
+    "UPDATE conversations SET paused_until = <ahora_ms + N*60000> WHERE channel_user_id = '<id_cliente>'"
+  ```
+- **Pausar hasta reactivar** — usa un `paused_until` lejano (ahora + 1 año en ms).
+- **Reanudar** — `... SET paused_until = NULL WHERE channel_user_id = '<id_cliente>'`.
+
+Es exactamente lo que hace el botón: el bot deja de responder ESE chat hasta que venza el
+tiempo o lo reanudes. Confírmale al dueño qué chat y por cuánto antes de ejecutar.
 
 ## PASO 3 — Pruébalo (no lo des por hecho)
 1. Manda al bot un mensaje que dispare handoff (ej. *"quiero hablar con una persona"*).

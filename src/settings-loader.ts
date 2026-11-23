@@ -102,7 +102,15 @@ export async function resolveAgentConfig(
   // Override por CANAL primero (key "system_prompt_override:<canal>", ej.
   // ":twilio" = WhatsApp) y si no existe, el override global. Así cada canal
   // puede tener su propia persona sin tocar la de los demás.
+  // MODO BOOST (switch del dashboard): cuando boost_mode="on", la persona
+  // ":boost" manda sobre TODO (canal y global). Un click para enfocar el bot
+  // en un evento (ej. día de la masterclass) y otro para revertir.
+  const boostPrompt =
+    get(SETTING_KEYS.boostMode) === "on"
+      ? get(`${SETTING_KEYS.systemPromptOverride}:boost`)
+      : undefined;
   const systemPromptOverride =
+    boostPrompt ??
     (channel ? get(`${SETTING_KEYS.systemPromptOverride}:${channel}`) : undefined) ??
     get(SETTING_KEYS.systemPromptOverride);
   const businessContext = get(SETTING_KEYS.businessContext) ?? renderBusinessContext();
@@ -133,14 +141,25 @@ export async function resolveAgentConfig(
   const disabledTools = [...new Set([...disabledToolsGlobal, ...disabledToolsChannel])];
   const enabledToolNames = toolNames.filter((n) => !disabledTools.includes(n));
 
-  // Multi-idioma (superpoder Pro): solo si el plan es Pro Y el dueño lo activó.
-  // En free se ignora — el bot mantiene su idioma fijo (BOT_LANGUAGE).
-  const multiLanguage = isPro(env) && get(SETTING_KEYS.multiLanguage) === "1";
+  // "Espeja el idioma del cliente": es una OPCIÓN del selector de idioma, no un
+  // interruptor aparte — así el dueño tiene un solo control y no dos que se
+  // contradigan. Se acepta el multi_language viejo por compatibilidad con
+  // quienes ya lo tenían encendido. Sigue siendo Pro: elegir idioma es gratis,
+  // espejarlo no.
+  const multiLanguage =
+    isPro(env) &&
+    (get(SETTING_KEYS.botLanguage) === "espejo" || get(SETTING_KEYS.multiLanguage) === "1");
+
+  // Moneda con la que el bot habla de precios. Gratis: un negocio en España
+  // necesita € desde el primer día, no cuando pague.
+  const currency = get(SETTING_KEYS.botCurrency) || undefined;
 
   // Blindaje anti-invento (Pro): ON por default; el dueño lo apaga con
   // blindaje_enabled="off" (D1/panel) si el verificador le bloquea respuestas
   // legítimas — sin necesidad de redeploy.
   const blindajeEnabled = isPro(env) && get(SETTING_KEYS.blindajeEnabled) !== "off";
+
+  const handoffWaLink = get(SETTING_KEYS.handoffWaLink) ?? env.OWNER_WA_NUMBER;
 
   const systemPrompt =
     systemPromptOverride ??
@@ -151,6 +170,8 @@ export async function resolveAgentConfig(
       botName,
       lessons,
       multiLanguage,
+      currency,
+      ownerWaNumber: handoffWaLink,
     });
 
   const bufferSecondsRaw = get(SETTING_KEYS.bufferSeconds);

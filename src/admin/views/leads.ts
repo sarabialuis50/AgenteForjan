@@ -1,4 +1,5 @@
 import type { Env } from "../../env";
+import { traductor } from "../i18n";
 import { Db } from "../../db/client";
 import { LeadsRepo, leadMetadata, type Lead } from "../../db/leads";
 import { getNiche } from "../../niches";
@@ -17,28 +18,33 @@ interface Col {
 }
 
 export async function renderLeads(env: Env): Promise<string> {
+  const tr = traductor(env);
   const niche = getNiche(env);
   const leads = new LeadsRepo(new Db(env.DB));
   const list = await leads.list(100);
 
-  const statusLabel = (s: Lead["status"]) => niche.statusLabels[s];
+  // Las etiquetas del nicho son CLAVES del diccionario: se resuelven aquí, al
+  // pintar, con el idioma del panel (ver src/niches/types.ts).
+  const statusLabel = (s: Lead["status"]) => tr(niche.statusLabelKeys[s]);
+  const recordSingular = tr(niche.recordSingularKey);
+  const recordPlural = tr(niche.recordPluralKey);
 
   // Columnas: núcleo (fecha, nombre, contacto) + o bien las columnas del nicho
   // (leídas de metadata) o bien el "Resumen" genérico + estado (re-etiquetado).
   const cols: Col[] = [
-    { h: "Fecha", w: "94px", cell: (l) => `<span class="text-dim">${new Date(l.created_at).toLocaleDateString("es-MX")}</span>` },
-    { h: "Nombre", w: "minmax(120px,1.1fr)", cell: (l) => `<span class="text-cream" style="display:flex;align-items:center;gap:7px"><i data-lucide="chevron-right" width="13" height="13" class="chev" style="flex:none;transition:transform .12s ease"></i>${esc(l.name) || "(sin nombre)"}</span>` },
-    { h: "Contacto", w: "minmax(110px,1fr)", cell: (l) => `<span class="text-muted">${esc(l.contact) || "—"}</span>` },
+    { h: esc(tr("leads.colFecha")), w: "94px", cell: (l) => `<span class="text-dim">${new Date(l.created_at).toLocaleDateString("es-MX")}</span>` },
+    { h: esc(tr("leads.colNombre")), w: "minmax(120px,1.1fr)", cell: (l) => `<span class="text-cream" style="display:flex;align-items:center;gap:7px"><i data-lucide="chevron-right" width="13" height="13" class="chev" style="flex:none;transition:transform .12s ease"></i>${esc(l.name) || esc(tr("leads.sinNombre"))}</span>` },
+    { h: esc(tr("leads.colContacto")), w: "minmax(110px,1fr)", cell: (l) => `<span class="text-muted">${esc(l.contact) || "—"}</span>` },
   ];
   if (niche.columns.length) {
     for (const c of niche.columns) {
-      cols.push({ h: c.label, w: "minmax(78px,.85fr)", cell: (_l, meta) => `<span class="text-muted truncate">${esc(meta[c.key]) || "—"}</span>` });
+      cols.push({ h: esc(tr(c.labelKey)), w: "minmax(78px,.85fr)", cell: (_l, meta) => `<span class="text-muted truncate">${esc(meta[c.key]) || "—"}</span>` });
     }
   } else {
-    cols.push({ h: "Resumen · click para ver detalle", w: "minmax(200px,1.8fr)", cell: (l) => `<span class="text-muted truncate">${esc(l.intent)}</span>` });
+    cols.push({ h: esc(tr("leads.colResumen")), w: "minmax(200px,1.8fr)", cell: (l) => `<span class="text-muted truncate">${esc(l.intent)}</span>` });
   }
   cols.push({
-    h: "Estado",
+    h: esc(tr("leads.colEstado")),
     w: "132px",
     cell: (l) => `<form method="POST" action="/admin/leads/${l.id}/status" onclick="event.stopPropagation()">
       <select name="status" onchange="this.form.submit()"
@@ -61,7 +67,7 @@ export async function renderLeads(env: Env): Promise<string> {
         ? `<a href="/admin/conversations?c=${encodeURIComponent(l.conversation_id)}" class="text-accent" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;text-decoration:none">
              <i data-lucide="messages-square" width="13" height="13"></i> Ver conversación completa
            </a>`
-        : `<span class="text-dim" style="font-size:11.5px">Sin conversación ligada</span>`;
+        : `<span class="text-dim" style="font-size:11.5px">${esc(tr("leads.sinConversacion"))}</span>`;
       // Detalle: todos los campos del nicho (metadata) + resumen IA + notas.
       const metaRows = Object.entries(meta)
         .map(([k, v]) => `<span class="text-muted" style="font-size:12px"><span class="text-dim">${esc(k)}:</span> ${esc(v)}</span>`)
@@ -73,13 +79,13 @@ export async function renderLeads(env: Env): Promise<string> {
         </div>
         <div class="lead-detail" style="display:none;padding:4px 18px 20px 18px;background:var(--bg)">
           <div style="max-width:760px;display:flex;flex-direction:column;gap:14px;padding-top:14px">
-            ${metaRows ? `<div><div style="font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin-bottom:6px">Datos</div><div style="display:flex;flex-wrap:wrap;gap:6px 18px">${metaRows}</div></div>` : ""}
+            ${metaRows ? `<div><div style="font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin-bottom:6px">${esc(tr("leads.seccionDatos"))}</div><div style="display:flex;flex-wrap:wrap;gap:6px 18px">${metaRows}</div></div>` : ""}
             <div>
-              <div style="font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin-bottom:6px">Resumen de la IA</div>
+              <div style="font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin-bottom:6px">${esc(tr("leads.seccionResumenIa"))}</div>
               <div class="text-cream" style="font-size:13px;line-height:1.55;white-space:pre-wrap">${esc(l.intent)}</div>
             </div>
             ${l.notes ? `<div>
-              <div style="font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin-bottom:6px">Notas</div>
+              <div style="font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin-bottom:6px">${esc(tr("leads.seccionNotas"))}</div>
               <div class="text-muted" style="font-size:12.5px;line-height:1.5;white-space:pre-wrap">${esc(l.notes)}</div>
             </div>` : ""}
             <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding-top:2px">
@@ -97,8 +103,8 @@ export async function renderLeads(env: Env): Promise<string> {
   // de niche.recordSingular (Cita/Lead/Pedido/Reserva…).
   const empty = `<div style="padding:48px 18px;text-align:center">
     <i data-lucide="${esc(niche.navIcon)}" width="24" height="24" style="color:var(--dim);margin:0 auto 12px;display:block"></i>
-    <div class="text-[13px]" style="color:var(--muted);font-weight:600">Aún no hay ${esc(niche.recordPlural.toLowerCase())}</div>
-    <div class="text-dim text-[11.5px]" style="margin:5px auto 0;line-height:1.5;max-width:380px">Aquí aparecerá cada ${esc(niche.recordSingular.toLowerCase())} que tu bot detecte en una conversación — se llena solo con el uso.</div>
+    <div class="text-[13px]" style="color:var(--muted);font-weight:600">Aún no hay ${esc(recordPlural.toLowerCase())}</div>
+    <div class="text-dim text-[11.5px]" style="margin:5px auto 0;line-height:1.5;max-width:380px">${esc(tr("leads.vacioDetalle")).replace("{tipo}", esc(recordSingular.toLowerCase()))}</div>
   </div>`;
   const header = cols
     .map((c) => `<span>${esc(c.h)}</span>`)
@@ -106,7 +112,7 @@ export async function renderLeads(env: Env): Promise<string> {
 
   const body = `
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
-      <h2 class="font-display font-semibold text-[15px] text-cream">${esc(niche.recordPlural)}</h2>
+      <h2 class="font-display font-semibold text-[15px] text-cream">${esc(recordPlural)}</h2>
       <a href="/admin/leads/export.csv" class="ghostbtn" style="display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);color:var(--muted);padding:9px 14px;font-size:12.5px;transition:all .12s ease">
         <i data-lucide="download" width="14" height="14"></i> Exportar CSV
       </a>
@@ -119,10 +125,11 @@ export async function renderLeads(env: Env): Promise<string> {
         ${list.length ? rows : empty}
       </div>
     </div>`;
-  return layout({ title: niche.recordPlural, activeTab: "leads", body, env });
+  return layout({ title: recordPlural, activeTab: "leads", body, env });
 }
 
 export async function exportLeadsCsv(env: Env): Promise<string> {
+  const tr = traductor(env);
   const leads = new LeadsRepo(new Db(env.DB));
   const list = await leads.list(10_000);
   const header = "fecha,nombre,contacto,intent,status,notas,metadata\n";
