@@ -274,3 +274,16 @@ CREATE TABLE IF NOT EXISTS template_sends (
   UNIQUE (campaign_key, conversation_id)
 );
 CREATE INDEX IF NOT EXISTS idx_template_sends_time ON template_sends(sent_at);
+
+-- Consultas del formulario de contacto del sitio techsarb.com (API /api/contact)
+CREATE TABLE IF NOT EXISTS site_inquiries (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  company TEXT,
+  project_type TEXT,
+  budget TEXT,
+  description TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_site_inquiries_time ON site_inquiries(created_at);

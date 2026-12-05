@@ -24,6 +24,7 @@ import { purgeOldMessages } from "./crons/purgeOldMessages";
 import { reindexKb } from "./kb/reindex";
 import { widgetJs, widgetPreflight, webPoll, webSend } from "./web/rutas";
 import { webApiChat } from "./web/apiChat";
+import { siteScope, siteContactGet, siteContactPost, siteOptions } from "./web/siteApi";
 import { analyzeConversations } from "./insights/analyzer";
 import { Db } from "./db/client";
 import { SettingsRepo, SETTING_KEYS } from "./db/settings";
@@ -502,6 +503,13 @@ app.route("/admin", adminApp);
 // Chat de la web techsarb.com (Cloudflare enruta solo /api/chat aquí).
 app.options("/api/chat", (c) => webApiChat(c));
 app.post("/api/chat", (c) => webApiChat(c));
+
+// Cotizador IA y formulario de contacto del sitio.
+app.options("/api/scope", (c) => siteOptions(c));
+app.post("/api/scope", (c) => siteScope(c));
+app.options("/api/contact", (c) => siteOptions(c));
+app.get("/api/contact", (c) => siteContactGet(c));
+app.post("/api/contact", (c) => siteContactPost(c));
 
 app.route("/api", apiApp);
 

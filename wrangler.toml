@@ -23,6 +23,14 @@ custom_domain = true
 pattern = "techsarb.com/api/chat*"
 zone_name = "techsarb.com"
 
+[[routes]]
+pattern = "techsarb.com/api/scope*"
+zone_name = "techsarb.com"
+
+[[routes]]
+pattern = "techsarb.com/api/contact*"
+zone_name = "techsarb.com"
+
 [ai]
 binding = "AI"
 
