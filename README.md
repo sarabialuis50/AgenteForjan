@@ -154,6 +154,31 @@ Tu configuración y tu base de conocimiento se conservan: solo se actualiza el m
 
 ---
 
+## Estado de la configuración — TechSarb (diciembre 2026)
+
+### Canales
+
+| Canal | Estado |
+|---|---|
+| WhatsApp Cloud API (+57 312 6563822) | Operativo para clientes externos. Límite: 250 usuarios únicos/día sin verificar negocio. |
+| Messenger / Instagram | Operativos **solo para administradores y testers** de la app. |
+| Chat web (techsarb.com) | Operativo con `WEB_SITES = "techsarb.com,www.techsarb.com"`. |
+
+### Pendiente en Meta
+
+1. **Verificación de negocio** del portafolio *Techsarb* (estado: incompleto). Documento sugerido: RUT como persona natural.
+2. **App Review (acceso avanzado)** para `pages_messaging`, `pages_manage_metadata`, `instagram_basic` e `instagram_manage_messages`.
+   - Sin esto, el bot **no puede responder** a usuarios externos por Messenger/Instagram: sus mensajes llegan a la bandeja y se responden manualmente.
+3. Opcional: verificación de negocio de WhatsApp para subir el límite de 250/día.
+
+### Notas operativas
+
+- **Cazador de ventas** (seguimientos automáticos a las 3–20 h): se apaga en *Configuración → Superpoderes*.
+- **Opt-out**: si el cliente dice "no, gracias", "ya no", "no me interesa", etc., el bot responde una vez con un cierre y pausa la conversación 24 h (`src/agent.ts`).
+- **Tokens**: ver `MANTENIMIENTO-TOKENS.md`. El token de Página actual es permanente (System User, `expires_at: 0`).
+
+---
+
 ## Soporte
 
 ¿Te atoraste o tienes dudas?

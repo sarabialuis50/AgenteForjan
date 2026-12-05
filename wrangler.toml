@@ -59,6 +59,9 @@ LLM_PROVIDER = "openai"
 #                     es acceso sin autenticar a tu llave de IA.
 BOT_NICHE = "generico"  # el CLI lo reescribe al giro instalado (restaurante, cafeteria…)
 BUFFER_SECONDS = "15"
+# Dominios del sitio donde está incrustado el widget del chat web. Sin esto el
+# canal web queda apagado y el widget responde con un mensaje de error.
+WEB_SITES = "techsarb.com,www.techsarb.com"
 # Se llena solo: `forjabot pair` escribe aquí la URL real del worker tras el deploy;
 # y en runtime el bot cae a su propio origin si está vacío (sin edición manual).
 DASHBOARD_BASE_URL = "https://agente.techsarb.com"
