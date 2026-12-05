@@ -23,6 +23,7 @@ import { isOwner, handleOwnerMessage } from "./owner/handler";
 import { purgeOldMessages } from "./crons/purgeOldMessages";
 import { reindexKb } from "./kb/reindex";
 import { widgetJs, widgetPreflight, webPoll, webSend } from "./web/rutas";
+import { webApiChat } from "./web/apiChat";
 import { analyzeConversations } from "./insights/analyzer";
 import { Db } from "./db/client";
 import { SettingsRepo, SETTING_KEYS } from "./db/settings";
@@ -498,6 +499,10 @@ app.route("/admin", adminApp);
 
 // Control-plane API — Bearer-guarded (CONTROL_PLANE_TOKEN) read-only sub-app
 // mounted at /api/* for a future hosted control plane (health + metrics).
+// Chat de la web techsarb.com (Cloudflare enruta solo /api/chat aquí).
+app.options("/api/chat", (c) => webApiChat(c));
+app.post("/api/chat", (c) => webApiChat(c));
+
 app.route("/api", apiApp);
 
 // Embudos de comentarios dinámicos — endpoint /funnels (auth X-Funnel-Token).

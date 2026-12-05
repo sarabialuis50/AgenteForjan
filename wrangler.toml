@@ -17,6 +17,12 @@ pattern = "agente.techsarb.com"
 zone_name = "techsarb.com"
 custom_domain = true
 
+# Chat de la web: solo /api/chat se atiende en el Worker; el resto del sitio
+# sigue en Hostinger.
+[[routes]]
+pattern = "techsarb.com/api/chat*"
+zone_name = "techsarb.com"
+
 [ai]
 binding = "AI"
 
