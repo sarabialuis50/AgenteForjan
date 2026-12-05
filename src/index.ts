@@ -78,6 +78,57 @@ app.use("*", async (c, next) => {
 app.get("/", (c) => c.redirect("/admin", 302));
 app.get("/health", (c) => c.text("ok", 200));
 
+// Página pública de política de privacidad. Meta exige una URL accesible sin
+// autenticación para poder publicar la app (el panel /admin está protegido).
+app.get("/privacidad", (c) =>
+  c.html(
+    `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Política de privacidad · TechSarb</title>
+<style>
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.65;color:#1f2328;background:#fff}
+  h1{font-size:24px;margin-bottom:4px} h2{font-size:17px;margin-top:28px} p,li{font-size:14.5px} .muted{color:#6b7280;font-size:13px}
+  a{color:#0b5fff}
+</style>
+</head>
+<body>
+<h1>Política de privacidad</h1>
+<p class="muted">Última actualización: 5 de diciembre de 2026</p>
+<p>TechSarb (en adelante, "el negocio") opera un asistente virtual que atiende mensajes de WhatsApp, Facebook Messenger e Instagram. Esta política explica qué datos tratamos y con qué finalidad.</p>
+<h2>1. Responsable del tratamiento</h2>
+<p>TechSarb. Contacto: <a href="mailto:sarabialuis50@gmail.com">sarabialuis50@gmail.com</a>.</p>
+<h2>2. Datos que tratamos</h2>
+<ul>
+  <li>Contenido de los mensajes que envías al asistente (texto, imágenes y notas de voz).</li>
+  <li>Nombre de perfil público e identificador de la cuenta desde la que escribes.</li>
+  <li>Número de teléfono (cuando escribes por WhatsApp).</li>
+  <li>Metadatos técnicos de la conversación (fecha y canal).</li>
+</ul>
+<h2>3. Finalidad</h2>
+<p>Responder a tus consultas, brindar atención al cliente, dar seguimiento a solicitudes y mejorar la calidad del servicio. No utilizamos tus datos para publicidad de terceros.</p>
+<h2>4. Uso de inteligencia artificial</h2>
+<p>Los mensajes pueden procesarse mediante proveedores de modelos de lenguaje para generar respuestas. Estos proveedores procesan el contenido únicamente para producir la respuesta y conforme a sus propias políticas de privacidad.</p>
+<h2>5. Conservación</h2>
+<p>Conservamos las conversaciones durante un máximo de 12 meses desde el último mensaje, salvo obligación legal de conservarlas por más tiempo.</p>
+<h2>6. Cesión a terceros</h2>
+<p>No vendemos ni alquilamos tus datos. Solo se comparten con los proveedores tecnológicos necesarios para operar el servicio (Meta Platforms y el proveedor de inteligencia artificial) y cuando la ley lo exija.</p>
+<h2>7. Tus derechos</h2>
+<p>Puedes solicitar acceso, rectificación o eliminación de tus datos escribiendo a <a href="mailto:sarabialuis50@gmail.com">sarabialuis50@gmail.com</a>. Responderemos en un plazo máximo de 30 días.</p>
+<h2>8. Eliminación de datos</h2>
+<p>Para solicitar la eliminación de tu historial de conversación y tus datos asociados, envía un correo a <a href="mailto:sarabialuis50@gmail.com">sarabialuis50@gmail.com</a> indicando el canal y el número o usuario desde el que escribiste. Eliminaremos los datos en un plazo máximo de 30 días.</p>
+<h2>9. Seguridad</h2>
+<p>Aplicamos medidas técnicas y organizativas razonables para proteger la información, incluido el cifrado en tránsito.</p>
+<h2>10. Cambios</h2>
+<p>Podemos actualizar esta política. Publicaremos cualquier cambio en esta misma página.</p>
+</body>
+</html>`,
+    200,
+  ),
+);
+
 // ── Modo evento/masterclass ─────────────────────────────────────────────────
 
 // Redirect de los links de trackeo del bot (tool trackedLink): loguea el click

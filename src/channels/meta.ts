@@ -28,7 +28,14 @@ interface MetaMessaging {
 
 interface MetaWebhookBody {
   object?: string;
-  entry?: { id?: string; time?: number; messaging?: MetaMessaging[] }[];
+  entry?: {
+    id?: string;
+    time?: number;
+    messaging?: MetaMessaging[];
+    // Instagram manda los DMs por changes[] (field: "messages"), no por
+    // messaging[]. Sin esto, los mensajes de IG se descartaban en silencio.
+    changes?: { field?: string; value?: MetaMessaging }[];
+  }[];
 }
 
 /**
@@ -39,28 +46,36 @@ interface MetaWebhookBody {
 export function parseMetaEvents(body: MetaWebhookBody): IncomingMessage[] {
   const channel: ChannelId = body.object === "instagram" ? "instagram" : "messenger";
   const out: IncomingMessage[] = [];
+
+  const pushEvent = (ev: MetaMessaging) => {
+    const m = ev.message;
+    console.log("meta in:", JSON.stringify({ ch: channel, sender: ev.sender?.id, recipient: ev.recipient?.id, echo: m?.is_echo, text: m?.text?.slice(0, 24) }));
+    if (!m || m.is_echo) return; // ignora echoes
+    if (m.quick_reply) return; // tap de botón del embudo — lo maneja comment-funnel, no el LLM
+    const sender = ev.sender?.id;
+    if (!sender) return;
+    const audio = m.attachments?.find((a) => a.type === "audio");
+    const image = m.attachments?.find((a) => a.type === "image");
+    if (!m.text && !audio && !image) return; // ignora recibos/postbacks sin contenido
+    out.push({
+      channel,
+      channelUserId: String(sender),
+      text: m.text || undefined,
+      audioUrl: audio?.payload?.url,
+      imageUrl: image?.payload?.url,
+      isOwnerMessage: false,
+      receivedAt: Date.now(),
+      rawPayload: ev,
+      providerMessageId: m.mid,
+    });
+  };
+
   for (const entry of body.entry ?? []) {
-    for (const ev of entry.messaging ?? []) {
-      const m = ev.message;
-      console.log("meta in:", JSON.stringify({ ch: channel, sender: ev.sender?.id, recipient: ev.recipient?.id, echo: m?.is_echo, text: m?.text?.slice(0, 24) }));
-      if (!m || m.is_echo) continue; // ignora echoes
-      if (m.quick_reply) continue; // tap de botón del embudo — lo maneja comment-funnel, no el LLM
-      const sender = ev.sender?.id;
-      if (!sender) continue;
-      const audio = m.attachments?.find((a) => a.type === "audio");
-      const image = m.attachments?.find((a) => a.type === "image");
-      if (!m.text && !audio && !image) continue; // ignora recibos/postbacks sin contenido
-      out.push({
-        channel,
-        channelUserId: String(sender),
-        text: m.text || undefined,
-        audioUrl: audio?.payload?.url,
-        imageUrl: image?.payload?.url,
-        isOwnerMessage: false,
-        receivedAt: Date.now(),
-        rawPayload: ev,
-        providerMessageId: m.mid,
-      });
+    // Messenger (y algunos payloads de IG) → entry[].messaging[]
+    for (const ev of entry.messaging ?? []) pushEvent(ev);
+    // Instagram DM (API con Facebook Login) → entry[].changes[] field "messages"
+    for (const ch of entry.changes ?? []) {
+      if (ch.field === "messages" && ch.value) pushEvent(ch.value);
     }
   }
   return out;

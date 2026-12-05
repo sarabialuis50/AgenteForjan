@@ -17,7 +17,7 @@ try {
 
 // Ignora comentarios (#…): un {{ dentro de un comentario no rompe el deploy.
 const pending = new Set();
-for (const line of toml.split("\n")) {
+for (const line of toml.split(/\r?\n/)) {
   const code = line.replace(/#.*$/, "");
   for (const m of code.matchAll(/\{\{\s*([A-Z0-9_]+)\s*\}\}/g)) pending.add(m[1]);
 }

@@ -185,7 +185,10 @@ export function createModel(env: Env, tier: Tier, ov?: LlmOverrides): ResolvedMo
 
   if (provider === "openai") {
     const openai = createOpenAI({ apiKey });
-    return { provider, modelId, model: openai(modelId), supportsPromptCache: false };
+    // IMPORTANTE: openai(modelId) usa la Responses API. Con el set de tools del
+    // agente esa ruta devuelve server_error (500) de OpenAI y la respuesta sale
+    // vacía. .chat() usa Chat Completions, que es la ruta estable con tools.
+    return { provider, modelId, model: openai.chat(modelId), supportsPromptCache: false };
   }
 
   if (provider === "xai") {

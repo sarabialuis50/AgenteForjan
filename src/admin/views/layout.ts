@@ -233,6 +233,7 @@ const GLOBAL_STYLE = `
   .gap-\[22px\]{gap:22px}
   .w-full{width:100%}
   .h-full{height:100%}
+  .min-h-0{min-height:0}
   .overflow-hidden{overflow:hidden}
   .font-mono{font-family:'JetBrains Mono',ui-monospace,monospace}
   .font-display{font-family:'Space Grotesk',ui-sans-serif,sans-serif}
@@ -266,7 +267,10 @@ const GLOBAL_STYLE = `
   @media (min-width:1024px){
     .lg\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
   }
-  .conv-inbox-grid { height: calc(100vh - 200px); min-height: 480px; }
+  .conv-inbox-grid { height: calc(100vh - 260px); min-height: 420px; }
+  @supports (height: 100dvh) {
+    .conv-inbox-grid { height: calc(100dvh - 260px); }
+  }
 
   @media (max-width:767px){
     html, body { overflow-y: auto !important; height: auto !important; min-height: 100vh; }

@@ -9,6 +9,14 @@ main = "src/index.ts"
 compatibility_date = "2026-05-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Dominio propio del bot (configurado originalmente en el panel de Cloudflare).
+# Sin este bloque, `wrangler deploy` considera el dominio "remoto" y lo elimina
+# al desplegar, dejando el bot sin URL pública.
+[[routes]]
+pattern = "agente.techsarb.com"
+zone_name = "techsarb.com"
+custom_domain = true
+
 [ai]
 binding = "AI"
 

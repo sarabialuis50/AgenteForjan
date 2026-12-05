@@ -253,6 +253,28 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     await msgs.append(convId, "user", combined);
     await convs.touchLastMessage(convId);
 
+    // ── Opt-out explícito ─────────────────────────────────────────────────────
+    // Si el cliente dice claramente que no quiere nada más, se responde UNA vez
+    // con un cierre amable y se pausa la conversación 24 h: así no recibe más
+    // respuestas ni seguimientos automáticos (el Cazador excluye pausadas).
+    const OPT_OUT_RE =
+      /\b(no,?\s*gracias|ya no|no me interesa|no quiero nada|no quiero m[aá]s|no gracias|adi[oó]s|hasta luego|bye)\b/i;
+    if (OPT_OUT_RE.test(combined)) {
+      const farewell =
+        "Entendido, no te molesto más. Si algún día necesitas algo, aquí estaré. ¡Que tengas un buen día!";
+      await msgs.append(convId, "assistant", farewell);
+      await convs.setPausedUntil(convId, Date.now() + 24 * 3600_000);
+      const channel = this.state.channel as ChannelId;
+      await pickAdapter(channel)
+        .sendReply(
+          { channel, channelUserId: this.state.channelUserId, chunks: [farewell] },
+          this.env,
+        )
+        .catch((e) => console.error("[opt-out] send failed:", e));
+      console.log("[opt-out] conversación cerrada y pausada 24h");
+      return;
+    }
+
     // ── Interceptor follow-up post-handoff ────────────────────────────────────
     // Si el bot envió "¿El encargado se comunicó contigo?" y este es el siguiente
     // mensaje del cliente, lo manejamos aquí sin pasar al LLM.
@@ -511,6 +533,9 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
         tools: enabledTools,
         stopWhen: ({ steps }) => steps.length >= 6,
         ...(cfg.temperature !== undefined ? { temperature: cfg.temperature } : {}),
+        // Sin esto, un error del proveedor (p. ej. server_error de OpenAI) se
+        // pierde: el stream termina sin texto y el turno sigue como si nada.
+        onError: ({ error }) => console.error("[SupportAgent.streamText] error del proveedor:", error),
       });
       let text = "";
       for await (const chunk of result.textStream) {
@@ -618,6 +643,11 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
         console.error("[SupportAgent] error al programar handoff follow-up:", e);
       }
     }
+
+    // Nunca enviar texto vacío: Meta lo rechaza con (#100) y el cliente ve
+    // silencio. Si el modelo no devolvió texto (error del proveedor), se manda
+    // un mensaje válido en su lugar.
+    if (!assistantText.trim()) assistantText = LLM_FAILURE_REPLY;
 
     // ── Blindaje anti-invento (Pro): verificación pre-envío ──────────────────
     // Antes de mandar una respuesta que afirme datos (precio/horario/promesa),

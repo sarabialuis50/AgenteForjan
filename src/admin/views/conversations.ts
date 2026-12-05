@@ -372,7 +372,7 @@ export async function renderThreadLive(env: Env, convId: string): Promise<string
 
   return `
   ${header}
-  <div style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column-reverse;gap:12px;padding:16px;background:var(--bg)">
+  <div id="thread-msgs" style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column-reverse;gap:12px;padding:16px;background:var(--bg)">
     ${bubbles || `<div style="text-align:center;font-size:12.5px;color:var(--dim);padding:32px 0">${esc(tr("conversations.sinMensajes"))}</div>`}
   </div>`;
 }
@@ -466,7 +466,9 @@ export async function renderInbox(env: Env, p: InboxParams): Promise<string> {
     rightPane = `
       <div id="thread-live" class="flex flex-col flex-1 min-h-0"
            hx-get="/admin/conversations/thread/${encodeURIComponent(p.selectedId)}"
-           hx-trigger="every 5s" hx-swap="innerHTML">
+           hx-trigger="every 5s" hx-swap="innerHTML"
+           hx-on::before-swap="window.__threadScroll = (document.getElementById('thread-msgs')||{}).scrollTop"
+           hx-on::after-swap="const el=document.getElementById('thread-msgs'); if(el && window.__threadScroll!=null) el.scrollTop = window.__threadScroll;">
         ${thread}
       </div>
       ${renderComposer(p.selectedId, tr)}`;
