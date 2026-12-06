@@ -161,8 +161,9 @@ Tu configuración y tu base de conocimiento se conservan: solo se actualiza el m
 | Canal | Estado |
 |---|---|
 | WhatsApp Cloud API (+57 312 6563822) | Operativo para clientes externos. Límite: 250 usuarios únicos/día sin verificar negocio. |
+| Telegram (@Techsarb_bot) | Operativo para cualquier usuario. Webhook: `https://agente.techsarb.com/webhooks/telegram`. |
 | Messenger / Instagram | Operativos **solo para administradores y testers** de la app. |
-| Chat web (techsarb.com) | Operativo con `WEB_SITES = "techsarb.com,www.techsarb.com"`. |
+| Chat web (techsarb.com) | Operativo. `/api/chat`, `/api/scope` y `/api/contact` se enrutan al Worker; el resto del sitio sigue en Hostinger. |
 
 ### Pendiente en Meta
 
