@@ -165,6 +165,18 @@ Tu configuración y tu base de conocimiento se conservan: solo se actualiza el m
 | Messenger / Instagram | Operativos **solo para administradores y testers** de la app. |
 | Chat web (techsarb.com) | Operativo. `/api/chat`, `/api/scope` y `/api/contact` se enrutan al Worker; el resto del sitio sigue en Hostinger. |
 
+### Fijar el webhook de Telegram (si deja de responder)
+
+El webhook debe apuntar al dominio propio, **nunca** a `*.workers.dev` (está desactivado):
+
+```powershell
+$env:TELEGRAM_BOT_TOKEN = "tu_token_de_botfather"
+node scripts/set-telegram-webhook.mjs
+```
+
+El script fija `https://agente.techsarb.com/webhooks/telegram` y muestra el estado
+(`getWebhookInfo`) para confirmar que no hay errores.
+
 ### Pendiente en Meta
 
 1. **Verificación de negocio** del portafolio *Techsarb* (estado: incompleto). Documento sugerido: RUT como persona natural.
