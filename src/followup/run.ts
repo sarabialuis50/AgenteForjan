@@ -75,6 +75,7 @@ export async function pickFollowupCandidates(
        LEFT JOIN followup_sends f ON f.conversation_id = c.id
        WHERE f.conversation_id IS NULL
          AND c.channel != 'instagram'
+         AND COALESCE(c.no_followup, 0) = 0
          AND (c.paused_until IS NULL OR c.paused_until < ?)
      )
      WHERE last_user_at IS NOT NULL

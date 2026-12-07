@@ -187,7 +187,7 @@ El script fija `https://agente.techsarb.com/webhooks/telegram` y muestra el esta
 ### Notas operativas
 
 - **Cazador de ventas** (seguimientos automáticos a las 3–20 h): se apaga en *Configuración → Superpoderes*.
-- **Opt-out**: si el cliente dice "no, gracias", "ya no", "no me interesa", etc., el bot responde una vez con un cierre y pausa la conversación 24 h (`src/agent.ts`).
+- **Opt-out**: si el cliente dice "no, gracias", "ya no", "no me interesa", etc., el bot responde una vez con un cierre y marca la conversación como `no_followup`: **nunca** recibe seguimientos, encuestas ni reenganches, pero **si vuelve a escribir, el bot le responde normal** (`src/agent.ts`).
 - **Tokens**: ver `MANTENIMIENTO-TOKENS.md`. El token de Página actual es permanente (System User, `expires_at: 0`).
 
 ---

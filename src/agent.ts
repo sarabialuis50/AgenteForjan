@@ -263,7 +263,9 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
       const farewell =
         "Entendido, no te molesto más. Si algún día necesitas algo, aquí estaré. ¡Que tengas un buen día!";
       await msgs.append(convId, "assistant", farewell);
-      await convs.setPausedUntil(convId, Date.now() + 24 * 3600_000);
+      // Sin pausar: si el cliente vuelve a escribir, el bot le responde normal.
+      // Solo se marca para que NUNCA reciba seguimientos/encuestas automáticas.
+      await db.run("UPDATE conversations SET no_followup = 1 WHERE id = ?", [convId]);
       const channel = this.state.channel as ChannelId;
       await pickAdapter(channel)
         .sendReply(

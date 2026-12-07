@@ -92,7 +92,8 @@ export async function runReengage(
      WHERE re.conversation_id IS NULL
        AND c.open_ticket_id IS NULL
        AND c.channel != 'instagram'
-       AND (c.paused_until IS NULL OR c.paused_until < ?)
+       AND COALESCE(c.no_followup, 0) = 0
+        AND (c.paused_until IS NULL OR c.paused_until < ?)
      GROUP BY c.id
      HAVING last_user_at IS NOT NULL
        AND last_user_at <= ? AND last_user_at >= ?

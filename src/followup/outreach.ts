@@ -145,6 +145,7 @@ export async function runOutreach(
          AND r.conversation_id IS NULL
          AND c.open_ticket_id IS NULL
          AND c.channel != 'instagram'
+         AND COALESCE(c.no_followup, 0) = 0
          AND (c.paused_until IS NULL OR c.paused_until < ?)
          AND (SELECT MAX(created_at) FROM messages m WHERE m.conversation_id = c.id AND m.role = 'user')
                BETWEEN ? AND ?

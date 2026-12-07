@@ -8,7 +8,10 @@ CREATE TABLE IF NOT EXISTS conversations (
   last_message_at INTEGER NOT NULL,
   paused_until INTEGER,
   open_ticket_id TEXT,
-  metadata TEXT
+  metadata TEXT,
+  -- 1 = el cliente pidió no recibir más mensajes: no se le envían follow-ups,
+  -- encuestas ni reenganches (pero si vuelve a escribir, el bot le responde).
+  no_followup INTEGER DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_conv_unique ON conversations(channel, channel_user_id);
 CREATE INDEX IF NOT EXISTS idx_conv_last_msg ON conversations(last_message_at);
