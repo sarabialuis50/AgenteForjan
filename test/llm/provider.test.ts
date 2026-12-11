@@ -6,7 +6,11 @@ vi.mock("@ai-sdk/anthropic", () => ({
   createAnthropic: () => (modelId: string) => ({ p: "anthropic", modelId }),
 }));
 vi.mock("@ai-sdk/openai", () => ({
-  createOpenAI: () => (modelId: string) => ({ p: "openai", modelId }),
+  createOpenAI: () => {
+    const fn = (modelId: string) => ({ p: "openai", modelId });
+    fn.chat = (modelId: string) => ({ p: "openai", modelId });
+    return fn;
+  },
 }));
 
 import { resolveProvider, modelIdFor, createModel } from "../../src/llm/provider";

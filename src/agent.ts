@@ -322,16 +322,19 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
       }
     }
 
-    // Load history (last 20)
+    // Load history (last 20), skipping empty assistant rows from failed turns
     const history = await msgs.lastN(convId, 20);
-    const aiMessages: any[] = history.slice(0, -1).map((m) => ({
-      role: (m.role === "tool"
-        ? "user"
-        : m.role === "owner"
-          ? "assistant"
-          : m.role) as "user" | "assistant",
-      content: m.content,
-    }));
+    const aiMessages: any[] = history
+      .slice(0, -1)
+      .filter((m) => typeof m.content === "string" && m.content.trim() !== "")
+      .map((m) => ({
+        role: (m.role === "tool"
+          ? "user"
+          : m.role === "owner"
+            ? "assistant"
+            : m.role) as "user" | "assistant",
+        content: m.content,
+      }));
     // Build the LAST user message multimodal-aware: if it carries an
     // [IMAGE_URL: ...] marker AND we're on the Pro tier, attach the image.
     const lastUserMsg = history[history.length - 1];
@@ -544,6 +547,7 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
 
     // Corre el loop del LLM con un modelo dado; deja los resultados en las vars.
     const attempt = async (m: any) => {
+      let streamError: unknown = null;
       const result = streamText({
         model: m,
         system,
@@ -553,12 +557,17 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
         ...(cfg.temperature !== undefined ? { temperature: cfg.temperature } : {}),
         // Sin esto, un error del proveedor (p. ej. server_error de OpenAI) se
         // pierde: el stream termina sin texto y el turno sigue como si nada.
-        onError: ({ error }) => console.error("[SupportAgent.streamText] error del proveedor:", error),
+        onError: ({ error }) => {
+          streamError = error;
+          console.error("[SupportAgent.streamText] error del proveedor:", error);
+        },
       });
       let text = "";
       for await (const chunk of result.textStream) {
         text += chunk;
       }
+      if (streamError) throw streamError;
+      if (!text.trim()) throw new Error("Empty LLM response");
       assistantText = text;
       const usage = await result.usage;
       inputTokens = usage?.inputTokens ?? 0;
