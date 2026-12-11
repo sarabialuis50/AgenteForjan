@@ -182,6 +182,13 @@ const GLOBAL_STYLE = `
   .chip:hover{border-color:var(--accent);color:var(--accent)}
   .cfgcard{transition:all .12s ease;cursor:pointer}
   .cfgcard:hover{border-color:var(--linelit)}
+  .speed-instant-card,.speed-opt-card{display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;transition:border-color .15s ease,background .15s ease}
+  .speed-instant-card:hover,.speed-opt-card:hover{border-color:var(--linelit)}
+  .speed-instant-card:has(input:checked),.speed-opt-wrap input:checked + .speed-opt-card{border-color:rgba(240,122,63,.78);background:rgba(240,122,63,.12)}
+  .speed-radio{width:16px;height:16px;margin-top:2px;flex:none;border-radius:9999px;border:1.5px solid var(--dim);display:inline-flex;align-items:center;justify-content:center;transition:border-color .15s ease}
+  .speed-radio::after{content:"";width:8px;height:8px;border-radius:9999px;background:var(--accent);transform:scale(0);transition:transform .15s ease}
+  .speed-opt-wrap input:checked + .speed-opt-card .speed-radio{border-color:var(--accent)}
+  .speed-opt-wrap input:checked + .speed-opt-card .speed-radio::after{transform:scale(1)}
   .bar{transition:transform .5s cubic-bezier(.16,1,.3,1)}
   .bargrp:hover .bar{background:var(--accent) !important}
 

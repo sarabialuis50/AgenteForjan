@@ -21,6 +21,8 @@ export interface ControlOption {
   desc: string;
   /** Inline 24x24 SVG, stroke=currentColor, no external deps. */
   svg: string;
+  /** Optional pill badge (e.g. "Recomendado"). */
+  badge?: string;
 }
 
 export interface ControlDef {
@@ -31,6 +33,8 @@ export interface ControlDef {
   /** One-line helper text shown above the cards. */
   help: string;
   options: ControlOption[];
+  /** Optional fallback value when stored value is empty/unknown (defaults to options[0]). */
+  defaultValue?: string;
 }
 
 // --- SVG icons (24x24, stroke currentColor, simple) --------------------------
@@ -41,9 +45,13 @@ const SVG_BRIEFCASE = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height
 
 const SVG_CONFETTI = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l6-14 8 8-14 6z"/><path d="M14 6l1-2"/><path d="M18 8l2-1"/><path d="M19 13l2 1"/></svg>`;
 
-const SVG_BOLT = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
+const SVG_BOLT = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
 
-const SVG_CLOCK = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/></svg>`;
+const SVG_GAUGE = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>`;
+
+const SVG_CLOCK = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/></svg>`;
+
+const SVG_TIMER = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>`;
 
 const SVG_TURTLE = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15a7 7 0 0 1 14 0"/><path d="M5 15h14"/><path d="M19 13l2-1"/><path d="M5 13l-2-1"/><path d="M8 15v3"/><path d="M16 15v3"/></svg>`;
 
@@ -96,25 +104,33 @@ export const TONE_CONTROL: ControlDef = {
 export const SPEED_CONTROL: ControlDef = {
   key: SETTING_KEYS.bufferSeconds,
   title: "Velocidad de respuesta",
-  help: "Qué tanto espera el bot a que el cliente termine de escribir.",
+  help: "Responde al instante cuando el cliente inicia el chat y agrupa los mensajes siguientes en un solo turno para ahorrar tokens.",
+  defaultValue: "5",
   options: [
+    {
+      value: "2",
+      label: "Ultra rápido",
+      desc: "Espera brevemente para chats muy ágiles (2 segundos).",
+      svg: SVG_BOLT,
+    },
     {
       value: "5",
       label: "Rápido",
-      desc: "Responde casi al instante (5 segundos).",
-      svg: SVG_BOLT,
+      desc: "Agrupa mensajes seguidos brevemente y ahorra tokens (5 segundos).",
+      svg: SVG_GAUGE,
+      badge: "Recomendado",
     },
     {
       value: "15",
       label: "Normal",
-      desc: "Espera un poco por si siguen escribiendo (15 segundos).",
+      desc: "Espera un poco por si el cliente hace varias preguntas seguidas (15 segundos).",
       svg: SVG_CLOCK,
     },
     {
       value: "30",
       label: "Pausado",
-      desc: "Espera más para juntar todo el mensaje (30 segundos).",
-      svg: SVG_TURTLE,
+      desc: "Espera más tiempo para juntar todo el mensaje en una sola respuesta (30 segundos).",
+      svg: SVG_TIMER,
     },
   ],
 };
@@ -253,13 +269,16 @@ export function valueToLevel(key: string, storedValue: string | null | undefined
   const v = (storedValue ?? "").trim();
   const match = control.options.find((o) => o.value === v);
   if (match) return match.label;
-  return control.options[0].label;
+  const fallback = control.defaultValue
+    ? control.options.find((o) => o.value === control.defaultValue)
+    : undefined;
+  return (fallback ?? control.options[0]).label;
 }
 
 /**
  * Given a setting key and a human label (or raw value), return the value to
  * persist. Accepts either the option label ("Rápido") or the option value ("5").
- * Falls back to the control's first (default) option value. Returns null if the
+ * Falls back to the control's default (or first) option value. Returns null if the
  * key has no card-based control.
  */
 export function levelToValue(key: string, optionLabelOrValue: string | null | undefined): string | null {
@@ -270,5 +289,8 @@ export function levelToValue(key: string, optionLabelOrValue: string | null | un
   if (byValue) return byValue.value;
   const byLabel = control.options.find((o) => o.label === v);
   if (byLabel) return byLabel.value;
-  return control.options[0].value;
+  const fallback = control.defaultValue
+    ? control.options.find((o) => o.value === control.defaultValue)
+    : undefined;
+  return (fallback ?? control.options[0]).value;
 }

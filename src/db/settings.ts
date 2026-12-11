@@ -9,6 +9,7 @@ export const SETTING_KEYS = {
   tone: "tone", // línea corta de estilo (las 3 tarjetas del panel: cálido/formal/divertido)
   brandVoice: "brand_voice", // guía de voz COMPLETA que arma el skill /voz-de-marca (Pro): retrato, muletillas, así-sí/así-no, situaciones. Se inyecta como bloque <brand_voice>.
   bufferSeconds: "buffer_seconds",
+  instantFirstReply: "instant_first_reply", // 1 (default) = primera respuesta en 1s; 0 = siempre usa buffer_seconds
   maxChunks: "max_chunks",
   interChunkDelayMs: "inter_chunk_delay_ms",
   escalationKeywords: "escalation_keywords",

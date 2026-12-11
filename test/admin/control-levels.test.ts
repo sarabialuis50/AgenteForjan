@@ -27,10 +27,10 @@ describe("control-levels data", () => {
     );
   });
 
-  it("every control has 2-3 options, each with non-empty label, desc and svg", () => {
+  it("every control has 2-4 options, each with non-empty label, desc and svg", () => {
     for (const control of CONTROL_LIST) {
       expect(control.options.length).toBeGreaterThanOrEqual(2);
-      expect(control.options.length).toBeLessThanOrEqual(3);
+      expect(control.options.length).toBeLessThanOrEqual(4);
       for (const opt of control.options) {
         expect(opt.label.trim().length).toBeGreaterThan(0);
         expect(opt.desc.trim().length).toBeGreaterThan(0);
@@ -72,9 +72,12 @@ describe("valueToLevel / levelToValue round-trips", () => {
     });
   }
 
-  it("maps the known speed examples (5 <-> Rápido)", () => {
+  it("maps the known speed examples (2 <-> Ultra rápido, 5 <-> Rápido)", () => {
+    expect(valueToLevel(SETTING_KEYS.bufferSeconds, "2")).toBe("Ultra rápido");
+    expect(levelToValue(SETTING_KEYS.bufferSeconds, "Ultra rápido")).toBe("2");
     expect(valueToLevel(SETTING_KEYS.bufferSeconds, "5")).toBe("Rápido");
     expect(levelToValue(SETTING_KEYS.bufferSeconds, "Rápido")).toBe("5");
+    expect(valueToLevel(SETTING_KEYS.bufferSeconds, "")).toBe("Rápido");
   });
 
   it("falls back to the first option for empty/unknown values", () => {

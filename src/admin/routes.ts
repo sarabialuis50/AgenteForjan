@@ -603,6 +603,17 @@ adminApp.post("/config", async (c) => {
     if (value !== null) await repo.set(key, value);
   }
 
+  // Toggle "Primera respuesta instantánea (1 segundo)" dentro de Velocidad de respuesta.
+  if (
+    form.get(`${SETTING_KEYS.instantFirstReply}_present`) === "1" ||
+    form.get(SETTING_KEYS.instantFirstReply) !== null
+  ) {
+    await repo.set(
+      SETTING_KEYS.instantFirstReply,
+      form.get(SETTING_KEYS.instantFirstReply) === "1" ? "1" : "0",
+    );
+  }
+
   // Free-text controls (stored verbatim, trimmed).
   const textKeys: SettingKey[] = [
     SETTING_KEYS.botName,

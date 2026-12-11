@@ -63,6 +63,7 @@ function textosControles(tr: Traductor): Record<string, TextosControl> {
       titulo: tr("control.velocidadTitulo"),
       ayuda: tr("control.velocidadAyuda"),
       opciones: {
+        "2": { label: tr("control.velocidadUltraRapido"), desc: tr("control.velocidadUltraRapidoDesc") },
         "5": { label: tr("control.velocidadRapido"), desc: tr("control.velocidadRapidoDesc") },
         "15": { label: tr("control.velocidadNormal"), desc: tr("control.velocidadNormalDesc") },
         "30": { label: tr("control.velocidadPausado"), desc: tr("control.velocidadPausadoDesc") },
@@ -109,12 +110,84 @@ function textosControles(tr: Traductor): Record<string, TextosControl> {
   };
 }
 
+/** Sección "Velocidad de respuesta": toggle de primera respuesta instantánea (1s)
+ *  + lista vertical de 4 opciones de agrupación de mensajes (2s, 5s, 15s, 30s). */
+function renderSpeedSection(
+  control: ControlDef,
+  settings: Record<string, string>,
+  textos: TextosControl | undefined,
+  tr: Traductor,
+): string {
+  const currentLevel = valueToLevel(control.key, settings[control.key]);
+  // Default ON cuando no hay valor guardado todavía ("0" lo apaga explícitamente).
+  const instantOn = settings[SETTING_KEYS.instantFirstReply] !== "0";
+
+  const boltSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent-2);flex:none"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
+
+  const optionsHtml = control.options
+    .map((opt) => {
+      const id = `${control.key}__${opt.value}`;
+      const checked = opt.label === currentLevel ? "checked" : "";
+      const texto = textos?.opciones[opt.value];
+      const badgeHtml = opt.badge
+        ? `<span style="display:inline-flex;align-items:center;padding:2px 9px;border-radius:9999px;font-size:10.5px;font-weight:600;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.35);color:#4ade80;line-height:1.3">${esc(tr("control.velocidadRecomendado"))}</span>`
+        : "";
+      return `
+        <div class="speed-opt-wrap relative">
+          <input type="radio" id="${esc(id)}" name="${esc(control.key)}" value="${esc(opt.value)}"
+                 class="peer sr-only absolute" ${checked}>
+          <label for="${esc(id)}" class="speed-opt-card">
+            <span class="speed-radio" aria-hidden="true"></span>
+            <span style="display:flex;flex-direction:column;gap:4px;min-width:0">
+              <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="text-muted" style="display:inline-flex;align-items:center">${opt.svg}</span>
+                <span class="font-display font-semibold text-[13px] text-cream">${esc(texto?.label ?? opt.label)}</span>
+                ${badgeHtml}
+              </span>
+              <span class="text-muted text-[12px] leading-snug">${esc(texto?.desc ?? opt.desc)}</span>
+            </span>
+          </label>
+        </div>`;
+    })
+    .join("");
+
+  return `
+    <fieldset style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;flex-direction:column;gap:3px">
+        <legend class="font-display font-semibold text-[14.5px] text-cream">${esc(textos?.titulo ?? control.title)}</legend>
+        <p class="text-muted text-[12px]">${esc(textos?.ayuda ?? control.help)}</p>
+      </div>
+
+      <input type="hidden" name="${SETTING_KEYS.instantFirstReply}_present" value="1">
+      <label class="speed-instant-card">
+        <input type="checkbox" name="${SETTING_KEYS.instantFirstReply}" value="1" ${instantOn ? "checked" : ""}
+               style="margin-top:2px;width:17px;height:17px;flex:none;accent-color:var(--accent);cursor:pointer">
+        <span style="display:flex;flex-direction:column;gap:4px;min-width:0">
+          <span style="display:flex;align-items:center;gap:7px">
+            ${boltSvg}
+            <span class="font-display font-semibold text-[13px] text-cream">${esc(tr("control.velocidadInstantaneaTitulo"))}</span>
+          </span>
+          <span class="text-muted text-[12px] leading-snug">${esc(tr("control.velocidadInstantaneaDesc"))}</span>
+        </span>
+      </label>
+
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:4px">
+        <span class="text-cream text-[12.5px] font-medium">${esc(tr("control.velocidadSubtitulo"))}</span>
+        ${optionsHtml}
+      </div>
+    </fieldset>`;
+}
+
 /** Render one card group (radio cards) for a level-based control. */
 function renderCardGroup(
   control: ControlDef,
   settings: Record<string, string>,
   textos?: TextosControl,
+  tr?: Traductor,
 ): string {
+  if (control.key === SETTING_KEYS.bufferSeconds && tr) {
+    return renderSpeedSection(control, settings, textos, tr);
+  }
   const currentLevel = valueToLevel(control.key, settings[control.key]);
   const cards = control.options
     .map((opt) => {
@@ -567,7 +640,7 @@ export function renderConfig(
 ): string {
   const tr = traductor(env);
   const textos = textosControles(tr);
-  const cardGroups = CONTROL_LIST.map((c) => renderCardGroup(c, settings, textos[c.key])).join("");
+  const cardGroups = CONTROL_LIST.map((c) => renderCardGroup(c, settings, textos[c.key], tr)).join("");
 
   const savedBanner = saved
     ? `<div style="border:1px solid var(--ok);background:rgba(127,183,126,.1);color:var(--ok);padding:10px 14px;font-size:12.5px;font-weight:600">${esc(tr("comun.guardado"))}</div>`

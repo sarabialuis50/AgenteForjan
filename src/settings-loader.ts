@@ -12,6 +12,8 @@ export type ModelOverride = "auto" | "haiku" | "sonnet";
 export interface AgentConfig {
   systemPrompt: string;
   bufferMs: number;
+  /** true (default) = responde en 1s al primer mensaje de la conversación; false = siempre usa bufferMs. */
+  instantFirstReply: boolean;
   maxChunks: number;
   interChunkDelayMs: number;
   modelOverride: ModelOverride;
@@ -179,6 +181,7 @@ export async function resolveAgentConfig(
     bufferSecondsRaw !== undefined
       ? Math.max(1000, parseIntOr(bufferSecondsRaw, 1) * 1000)
       : getBufferMs(env);
+  const instantFirstReply = get(SETTING_KEYS.instantFirstReply) !== "0";
 
   const maxChunks = clamp(parseIntOr(get(SETTING_KEYS.maxChunks), 3), 1, 5);
   const interChunkDelayMs = clamp(parseIntOr(get(SETTING_KEYS.interChunkDelayMs), 1000), 0, 5000);
@@ -207,6 +210,7 @@ export async function resolveAgentConfig(
   return {
     systemPrompt,
     bufferMs,
+    instantFirstReply,
     maxChunks,
     interChunkDelayMs,
     modelOverride,

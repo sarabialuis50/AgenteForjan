@@ -207,7 +207,23 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     // debounce to a single fire) and set the raw alarm as the trigger.
     // Keyword del evento → fast lane: procesa casi al instante (el cierre en
     // vivo no puede esperar el buffer completo).
-    const alarmAt = Date.now() + (isEventKeyword ? 500 : cfg.bufferMs);
+    // Primera respuesta instantánea (1s): cuando el cliente abre la conversación
+    // (sin mensajes previos en BD) y aún solo ha mandado 1 mensaje, responde en 1s.
+    // Si envía varios mensajes seguidos (pending.length > 1) o en interacciones
+    // posteriores, usa el tiempo de agrupación configurado (cfg.bufferMs).
+    let delayMs = cfg.bufferMs;
+    if (isEventKeyword) {
+      delayMs = 500;
+    } else if (cfg.instantFirstReply && pending.length === 1) {
+      const prior = await db.first<{ n: number }>(
+        "SELECT COUNT(*) as n FROM messages WHERE conversation_id = ?",
+        [conv.id],
+      );
+      if ((prior?.n ?? 0) === 0) {
+        delayMs = 1000;
+      }
+    }
+    const alarmAt = Date.now() + delayMs;
     const alarmAtSec = Math.floor(alarmAt / 1000);
     this.sql`
       INSERT OR REPLACE INTO cf_agents_schedules
